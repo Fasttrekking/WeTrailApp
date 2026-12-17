@@ -25,7 +25,7 @@ import type {
   RouteGroup,
 } from '../../types/wetrail';
 import { useWeTrail } from '../../context/WeTrailContext';
-import { generateWhatsAppPost } from '../../utils/formatters';
+import { compressImageFile, generateWhatsAppPost, normalizeExternalUrl } from '../../utils/formatters';
 import { EventCopyAgent } from '../../components/EventCopyAgent';
 
 interface Props {
@@ -192,17 +192,16 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
     }
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setCoverImageUrl(reader.result);
-        showToast('התמונה נטענה בהצלחה');
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, 1000);
+      setCoverImageUrl(compressed);
+      showToast('התמונה נטענה והותאמה לנייד בהצלחה');
+    } catch {
+      showToast('לא ניתן היה לטעון את התמונה, נסי תמונה אחרת');
+    }
   };
 
   const handleGpxUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -246,7 +245,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
       recurringLabel: isRecurring ? 'חוזר שבועי' : undefined,
       coverImageUrl: coverImageUrl.trim() || undefined,
       meetingPoint: meetingPoint.trim(),
-      wazeUrl: wazeUrl.trim(),
+      wazeUrl: normalizeExternalUrl(wazeUrl) || wazeUrl.trim(),
       gpxFiles,
       routeGroups: kind === 'shishitrail' || hasRouteGroupData ? routeGroups : undefined,
       registrationMode,

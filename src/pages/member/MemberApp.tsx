@@ -252,6 +252,14 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
                 style={{ marginTop: 14 }}
                 onClick={() => setSelectedClassId(featuredEvent.id)}
               >
+                {featuredEvent.coverImageUrl ? (
+                  <img
+                    src={featuredEvent.coverImageUrl}
+                    alt={featuredEvent.title}
+                    className="wt-cover"
+                    style={{ height: 155, marginBottom: 12 }}
+                  />
+                ) : null}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <span className="wt-chip wt-chip--coral">
                     <Sparkles size={12} /> אירוע פרימיום מיוחד
@@ -299,6 +307,14 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
                     className="wt-card wt-card--clickable"
                     onClick={() => setSelectedClassId(cls.id)}
                   >
+                    {cls.coverImageUrl ? (
+                      <img
+                        src={cls.coverImageUrl}
+                        alt={cls.title}
+                        className="wt-cover"
+                        style={{ height: 135 }}
+                      />
+                    ) : null}
                     <div className="wt-row wt-row--baseline">
                       <span className="wt-title">{cls.title}</span>
                       <span className="wt-time">{formatTime(cls.startsAt)}</span>
@@ -353,6 +369,14 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
                   className="wt-card wt-card--clickable"
                   onClick={() => setSelectedClassId(cls.id)}
                 >
+                  {cls.coverImageUrl ? (
+                    <img
+                      src={cls.coverImageUrl}
+                      alt={cls.title}
+                      className="wt-cover"
+                      style={{ height: 120 }}
+                    />
+                  ) : null}
                   <div className="wt-row">
                     <div>
                       <div className="wt-title" style={{ fontSize: 15 }}>

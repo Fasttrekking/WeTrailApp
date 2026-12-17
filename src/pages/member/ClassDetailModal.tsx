@@ -18,12 +18,14 @@ import type { SafeClassView } from '../../types/wetrail';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { getCancelCutoffInfo, getMemberShishiTrailGifts } from '../../services/wetrailEngine';
 import {
+  buildWazeNavigationUrl,
   downloadGpxFile,
   formatDateFull,
   formatDateShort,
   formatTime,
   getClassKindLabel,
   isMultiDay,
+  normalizeExternalUrl,
 } from '../../utils/formatters';
 import type { UpayCheckoutRequest } from '../../components/UpayCheckoutModal';
 
@@ -163,21 +165,26 @@ export const ClassDetailModal: React.FC<Props> = ({
               )}
             </div>
 
-            {cls.isEntitled && cls.isLocationReleased && cls.meetingPoint ? (
+            {cls.isEntitled && cls.isLocationReleased && (cls.meetingPoint || cls.wazeUrl) ? (
               <>
                 <div className="wt-row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 15, fontWeight: 700 }}>{cls.meetingPoint}</div>
-                  {cls.wazeUrl ? (
-                    <a
-                      href={cls.wazeUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="wt-btn wt-btn--outline wt-btn--sm"
-                    >
-                      <Navigation size={14} />
-                      ניווט ב-Waze
-                    </a>
-                  ) : null}
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>
+                    {cls.meetingPoint || 'נקודת מפגש (לחיצה לניווט)'}
+                  </div>
+                  {(() => {
+                    const navHref = buildWazeNavigationUrl(cls.wazeUrl, cls.meetingPoint);
+                    return navHref ? (
+                      <a
+                        href={navHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="wt-btn wt-btn--outline wt-btn--sm"
+                      >
+                        <Navigation size={14} />
+                        ניווט ב-Waze
+                      </a>
+                    ) : null;
+                  })()}
                 </div>
 
                 {cls.gpxFiles.length > 0 ? (
@@ -277,22 +284,22 @@ export const ClassDetailModal: React.FC<Props> = ({
 
                       {cls.isEntitled && cls.isLocationReleased ? (
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                          {rg.allTrailsUrl ? (
+                          {normalizeExternalUrl(rg.allTrailsUrl) ? (
                             <a
-                              href={rg.allTrailsUrl}
+                              href={normalizeExternalUrl(rg.allTrailsUrl)!}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="wt-btn wt-btn--outline wt-btn--sm"
                             >
                               <Map size={13} />
                               פרופיל ב-AllTrails
                             </a>
                           ) : null}
-                          {rg.gpxUrl ? (
+                          {normalizeExternalUrl(rg.gpxUrl) ? (
                             <a
-                              href={rg.gpxUrl}
+                              href={normalizeExternalUrl(rg.gpxUrl)!}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="wt-btn wt-btn--outline wt-btn--sm"
                             >
                               <Download size={13} />

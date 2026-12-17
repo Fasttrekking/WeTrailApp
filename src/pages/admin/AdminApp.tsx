@@ -22,6 +22,7 @@ import {
 import { useWeTrail } from '../../context/WeTrailContext';
 import type { ClassSession } from '../../types/wetrail';
 import {
+  buildWazeNavigationUrl,
   downloadGpxFile,
   formatDateFull,
   formatTime,
@@ -361,11 +362,11 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                       >
                         <ClipboardCheck size={14} /> פתח רשימת נוכחות
                       </button>
-                      {cls.wazeUrl ? (
+                      {buildWazeNavigationUrl(cls.wazeUrl, cls.meetingPoint) ? (
                         <a
-                          href={cls.wazeUrl}
+                          href={buildWazeNavigationUrl(cls.wazeUrl, cls.meetingPoint)!}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="wt-btn wt-btn--outline wt-btn--sm"
                         >
                           <Navigation size={14} /> Waze
