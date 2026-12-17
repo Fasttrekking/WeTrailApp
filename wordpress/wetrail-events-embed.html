@@ -1,0 +1,55 @@
+<!--
+  WeTrail · ווידג׳ט לוח אירועים אוטומטי לאתר WordPress
+  הוראות: להדביק בבלוק "Custom HTML" בעמוד לוח האירועים באתר WordPress.
+  מעדכן אוטומטית כל אירוע שאילן/עטי מפרסמים מ-WeTrailApp (בלי לחשוף מיקום, Waze או GPX!).
+-->
+<div id="wetrail-wp-events" dir="rtl" style="font-family: 'Heebo', sans-serif; max-width: 960px; margin: 0 auto;">
+  <p style="color: #4B476A;">טוען אירועים קרובים של WeTrail...</p>
+</div>
+
+<script>
+(async function () {
+  const FEED_URL = 'https://YOUR_PROJECT_ID.supabase.co/functions/v1/public-events';
+  const APP_URL = 'https://app.wetrail.co.il';
+  const container = document.getElementById('wetrail-wp-events');
+
+  try {
+    const res = await fetch(FEED_URL);
+    const { events } = await res.json();
+    if (!events || !events.length) {
+      container.innerHTML = '<p style="color:#4B476A;">אין אירועים קרובים כרגע — עקבו אחרינו באפליקציית WeTrail.</p>';
+      return;
+    }
+
+    container.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">' +
+      events
+        .map((ev) => {
+          const d = new Date(ev.starts_at);
+          const dateLabel = d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
+          const giftBadge =
+            ev.grants_shishitrail_count > 0
+              ? `<span style="display:inline-block;background:#E4705A;color:#110840;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;margin-bottom:8px;">כולל ${ev.grants_shishitrail_count} אירועי שישיטרייל במתנה</span>`
+              : '';
+          const ctaHref = ev.landing_url || `${APP_URL}/event/${ev.id}`;
+          return `
+            <article style="background:#fff;border:1px solid rgba(228,112,90,.25);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;">
+              ${ev.cover_image_url ? `<img src="${ev.cover_image_url}" alt="${ev.title}" style="width:100%;height:170px;object-fit:cover;" />` : ''}
+              <div style="padding:16px;flex:1;display:flex;flex-direction:column;">
+                <div>${giftBadge}</div>
+                <h3 style="margin:0 0 6px;color:#110840;font-size:19px;font-weight:800;">${ev.title}</h3>
+                <div style="color:#4B476A;font-size:13px;margin-bottom:8px;">${dateLabel}</div>
+                <p style="color:#4B476A;font-size:14px;line-height:1.5;margin:0 0 14px;flex:1;">${ev.description || ''}</p>
+                <div style="font-size:12px;color:#4B476A;margin-bottom:10px;">📍 נקודת מפגש, Waze וקובץ GPX זמינים באפליקציית WeTrail למנויים ולזכאים.</div>
+                <a href="${ctaHref}" style="display:block;text-align:center;background:#E4705A;color:#110840;font-weight:800;padding:12px;border-radius:12px;text-decoration:none;">לפרטים והרשמה</a>
+              </div>
+            </article>
+          `;
+        })
+        .join('') +
+      '</div>';
+  } catch (e) {
+    container.innerHTML = '<p style="color:#b42318;">לא ניתן לטעון את לוח האירועים כרגע.</p>';
+  }
+})();
+</script>

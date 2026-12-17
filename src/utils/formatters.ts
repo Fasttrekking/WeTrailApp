@@ -1,0 +1,105 @@
+import type { ClassKind, ClassSession, GpxFile } from '../types/wetrail';
+
+export const HEB_DAYS_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+export const HEB_MONTHS_SHORT = [
+  'ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יונ׳',
+  'יול׳', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳',
+];
+
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatDateShort(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function formatDateFull(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('he-IL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'numeric',
+  });
+}
+
+export function formatDateTimeFull(iso: string): string {
+  return `${formatDateFull(iso)} · ${formatTime(iso)}`;
+}
+
+export function isMultiDay(startsAt: string, endsAt: string): boolean {
+  const a = new Date(startsAt);
+  const b = new Date(endsAt);
+  return a.toDateString() !== b.toDateString();
+}
+
+export function getEndOfCurrentCalendarMonth(): string {
+  const now = new Date();
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return lastDay.toISOString().slice(0, 10);
+}
+
+export function getClassKindLabel(kind: ClassKind): string {
+  switch (kind) {
+    case 'regular':
+      return 'אימון רגיל';
+    case 'shishitrail':
+      return 'שישיטרייל';
+    case 'premium_event':
+      return 'אירוע פרימיום';
+  }
+}
+
+export function downloadGpxFile(file: GpxFile): void {
+  const blob = new Blob([file.content], { type: 'application/gpx+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name.endsWith('.gpx') ? file.name : `${file.name}.gpx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+  const escape = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csvBody = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+  // UTF-8 BOM so Hebrew opens cleanly in Excel
+  const blob = new Blob(['\uFEFF' + csvBody], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function generateWhatsAppPost(cls: ClassSession, websiteUrl: string): string {
+  const dateStr = isMultiDay(cls.startsAt, cls.endsAt)
+    ? `${formatDateShort(cls.startsAt)} – ${formatDateShort(cls.endsAt)} (אירוע רב-יומי)`
+    : `${formatDateFull(cls.startsAt)} · ${formatTime(cls.startsAt)}`;
+
+  const lines = [
+    `🏃‍♂️ *${cls.title}* · WeTrail`,
+    `📅 ${dateStr}`,
+    cls.description ? `\n${cls.description}` : '',
+    cls.grantsShishitrailCount > 0
+      ? `\n🎁 *כולל ${cls.grantsShishitrailCount} אירועי שישיטרייל במתנה לרוכשים!*`
+      : '',
+    `\n📍 נקודת המפגש, ניווט ב-Waze וקובץ ה-GPX מחכים למנויים ולזכאים באפליקציית WeTrail:`,
+    cls.landingUrl ? `🔗 הרשמה ופרטים: ${cls.landingUrl}` : `🔗 כניסה לאפליקציה: ${websiteUrl}`,
+  ].filter(Boolean);
+
+  return lines.join('\n');
+}
+
+export function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('972')) return '0' + digits.slice(3);
+  return digits;
+}

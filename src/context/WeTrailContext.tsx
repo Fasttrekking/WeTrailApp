@@ -1,0 +1,917 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import type {
+  Booking,
+  ClassSession,
+  EntryType,
+  HealthDeclaration,
+  Member,
+  MemberRole,
+  WeTrailState,
+} from '../types/wetrail';
+import { createInitialSeedState } from '../services/seedData';
+import {
+  getCancelCutoffInfo,
+  getMemberActiveSubscription,
+  getMemberShishiTrailGifts,
+  getMemberTrialGifts,
+  isHealthDeclarationValid,
+} from '../services/wetrailEngine';
+import { getEndOfCurrentCalendarMonth, normalizePhone } from '../utils/formatters';
+
+const STORAGE_KEY = 'wetrail_app_state_v2';
+const SESSION_KEY = 'wetrail_session_v2';
+
+interface SessionInfo {
+  memberId: string;
+  authenticatedAt: string;
+  expiresAt: string;
+}
+
+interface PendingOtp {
+  email: string;
+  phone: string;
+  name?: string;
+  code: string;
+  isNewUser: boolean;
+}
+
+interface WeTrailContextValue {
+  state: WeTrailState;
+  currentUser: Member | null;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  toast: string | null;
+  showToast: (msg: string) => void;
+
+  // Auth (Email OTP + Phone)
+  pendingOtp: PendingOtp | null;
+  requestEmailOtp: (email: string, phone: string, name?: string) => { ok: boolean; error?: string; demoCode?: string };
+  verifyEmailOtp: (code: string) => { ok: boolean; error?: string };
+  cancelPendingOtp: () => void;
+  logout: () => void;
+  switchDemoUser: (memberId: string) => void;
+  resetDemoData: () => void;
+
+  // Member actions
+  submitHealthDeclaration: (answers: HealthDeclaration['answers']) => void;
+  bookClass: (classId: string) => { ok: boolean; message: string };
+  cancelBooking: (bookingId: string) => { ok: boolean; message: string };
+  requestSubscriptionCancel: (subscriptionId: string) => void;
+
+  // Real-time UPay Webhook simulator (models exact Supabase upay-webhook behavior)
+  simulateUpayWebhook: (params: {
+    memberId: string;
+    productCode: string;
+    amount: number;
+    productLabel: string;
+    planId?: string;
+    classId?: string;
+    last4?: string;
+  }) => void;
+
+  // Staff / Admin actions
+  saveClass: (cls: Omit<ClassSession, 'id'> & { id?: string }) => ClassSession;
+  duplicateClass: (classId: string) => ClassSession | null;
+  cancelClassByClub: (classId: string) => void;
+  toggleAttendance: (bookingId: string, attended: boolean) => void;
+  addWalkInAttendee: (params: {
+    classId: string;
+    memberId?: string;
+    guestName?: string;
+    guestPhone?: string;
+    entryType: EntryType;
+  }) => { ok: boolean; message: string };
+  updateMemberAdmin: (
+    memberId: string,
+    patch: Partial<Pick<Member, 'name' | 'email' | 'phone' | 'role' | 'status' | 'emergencyContactName' | 'emergencyContactPhone'>>
+  ) => void;
+  grantMemberGift: (params: {
+    memberId: string;
+    sourceType: 'premium_event' | 'admin_trial_gift';
+    label: string;
+    count: number;
+    validDays?: number;
+  }) => void;
+  logHealthDeclarationView: (targetMemberId: string) => void;
+  completeAdminTask: (taskId: string) => void;
+  toggleAutomation: (automationId: string) => void;
+  updateSettings: (patch: Partial<WeTrailState['settings']>) => void;
+  updatePlanUpayMapping: (planId: string, upayPaymentUrl: string, upayProductCode: string) => void;
+  manualMatchPayment: (paymentId: string, memberId: string) => void;
+}
+
+const WeTrailContext = createContext<WeTrailContextValue | null>(null);
+
+function loadInitialState(): WeTrailState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as WeTrailState;
+  } catch {
+    // ignore storage errors
+  }
+  return createInitialSeedState();
+}
+
+function loadInitialSession(state: WeTrailState): string | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as SessionInfo;
+      if (new Date(s.expiresAt).getTime() > Date.now() && state.members.some((m) => m.id === s.memberId)) {
+        return s.memberId;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<WeTrailState>(loadInitialState);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadInitialSession(loadInitialState()));
+  const [pendingOtp, setPendingOtp] = useState<PendingOtp | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota
+    }
+  }, [state]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3600);
+  };
+
+  const currentUser = currentUserId
+    ? state.members.find((m) => m.id === currentUserId) ?? null
+    : null;
+
+  const persistSession = (memberId: string) => {
+    setCurrentUserId(memberId);
+    const now = new Date();
+    const exp = new Date(now.getTime() + 30 * 86400000); // 30-day persistent login + live entitlement checks
+    const info: SessionInfo = {
+      memberId,
+      authenticatedAt: now.toISOString(),
+      expiresAt: exp.toISOString(),
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(info));
+  };
+
+  const requestEmailOtp = (emailRaw: string, phoneRaw: string, nameRaw?: string) => {
+    const email = emailRaw.trim().toLowerCase();
+    const phone = normalizePhone(phoneRaw);
+    if (!email || !email.includes('@')) {
+      return { ok: false, error: 'נא להזין כתובת מייל תקינה' };
+    }
+    if (!phone || phone.length < 9) {
+      return { ok: false, error: 'חובה להזין מספר טלפון נייד תקין לזיהוי במערכת' };
+    }
+
+    const existing = state.members.find(
+      (m) => m.email.toLowerCase() === email || normalizePhone(m.phone) === phone
+    );
+    const code = '482710';
+    setPendingOtp({
+      email,
+      phone: phoneRaw.trim(),
+      name: nameRaw?.trim() || existing?.name,
+      code,
+      isNewUser: !existing,
+    });
+    showToast(`נשלח קוד אימות למייל ${email} (קוד דמו: ${code})`);
+    return { ok: true, demoCode: code };
+  };
+
+  const verifyEmailOtp = (inputCode: string) => {
+    if (!pendingOtp) return { ok: false, error: 'לא נשלח קוד אימות' };
+    if (inputCode.replace(/\s/g, '') !== pendingOtp.code) {
+      return { ok: false, error: 'קוד האימות שגוי (בדמו הקוד הוא 482710)' };
+    }
+
+    const normalized = normalizePhone(pendingOtp.phone);
+    const existing = state.members.find(
+      (m) =>
+        m.email.toLowerCase() === pendingOtp.email ||
+        normalizePhone(m.phone) === normalized
+    );
+
+    if (existing) {
+      persistSession(existing.id);
+      setPendingOtp(null);
+      showToast(`ברוך/ה הבא/ה, ${existing.name}! נבדק סטטוס המנוי שלך.`);
+      return { ok: true };
+    }
+
+    const newMember: Member = {
+      id: `m-${Date.now()}`,
+      email: pendingOtp.email,
+      phone: pendingOtp.phone,
+      name: pendingOtp.name || pendingOtp.email.split('@')[0],
+      role: 'member',
+      status: 'active',
+      joinedVia: 'app',
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => ({ ...prev, members: [...prev.members, newMember] }));
+    persistSession(newMember.id);
+    setPendingOtp(null);
+    showToast('האימות הושלם! נותר למלא הצהרת בריאות ולבחור מסלול.');
+    return { ok: true };
+  };
+
+  const cancelPendingOtp = () => setPendingOtp(null);
+
+  const logout = () => {
+    setCurrentUserId(null);
+    setPendingOtp(null);
+    localStorage.removeItem(SESSION_KEY);
+    showToast('התנתקת מהמערכת');
+  };
+
+  const switchDemoUser = (memberId: string) => {
+    if (memberId === '__logout__') {
+      logout();
+      return;
+    }
+    const found = state.members.find((m) => m.id === memberId);
+    if (found) {
+      persistSession(found.id);
+      setPendingOtp(null);
+      showToast(`עברת לתצוגת: ${found.name}`);
+    }
+  };
+
+  const resetDemoData = () => {
+    const fresh = createInitialSeedState();
+    setState(fresh);
+    persistSession('m-noa');
+    showToast('נתוני הדמו אופסו מחדש');
+  };
+
+  const submitHealthDeclaration = (answers: HealthDeclaration['answers']) => {
+    if (!currentUser) return;
+    const hasFlags = Boolean(
+      answers.medicalCondition || answers.regularMedication || answers.chestPainOrDizziness
+    );
+    const now = new Date();
+    const validUntil = new Date(now.getTime() + 365 * 86400000);
+    const hd: HealthDeclaration = {
+      id: `hd-${Date.now()}`,
+      memberId: currentUser.id,
+      answers,
+      textVersion: 'v1.0',
+      declaredAt: now.toISOString(),
+      validUntil: validUntil.toISOString(),
+      hasFlags,
+      confirmed: true,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      healthDeclarations: [...prev.healthDeclarations, hd],
+      adminTasks: hasFlags
+        ? [
+            {
+              id: `task-${Date.now()}`,
+              type: 'health_flag_review',
+              title: `דגל בהצהרת בריאות – ${currentUser.name}`,
+              subtitle: answers.notes || 'המתאמן סימן "כן" באחת משאלות הבריאות. לעדכן מאמן לפי הצורך.',
+              memberId: currentUser.id,
+              status: 'open',
+              createdAt: now.toISOString(),
+            },
+            ...prev.adminTasks,
+          ]
+        : prev.adminTasks,
+    }));
+    showToast('הצהרת הבריאות נשמרה בהצלחה לשנה הקרובה!');
+  };
+
+  const bookClass = (classId: string) => {
+    if (!currentUser) return { ok: false, message: 'נדרשת התחברות' };
+    const cls = state.classes.find((c) => c.id === classId);
+    if (!cls || cls.status !== 'scheduled') {
+      return { ok: false, message: 'האימון אינו זמין להרשמה' };
+    }
+
+    if (currentUser.role === 'member' && !isHealthDeclarationValid(state, currentUser.id)) {
+      return { ok: false, message: 'יש למלא או לחדש הצהרת בריאות בתוקף לפני הרשמה' };
+    }
+
+    const already = state.bookings.find(
+      (b) => b.classId === classId && b.memberId === currentUser.id && b.status === 'booked'
+    );
+    if (already) return { ok: false, message: 'כבר נרשמת לאימון הזה' };
+
+    const activeCount = state.bookings.filter(
+      (b) => b.classId === classId && (b.status === 'booked' || b.status === 'attended')
+    ).length;
+    if (activeCount >= cls.capacity) {
+      return { ok: false, message: 'האימון מלא (אין רשימת המתנה בגרסה זו)' };
+    }
+
+    // Determine entitlement (Hard Gate!)
+    const { subscription, plan } = getMemberActiveSubscription(state, currentUser.id);
+    const shishiGifts = getMemberShishiTrailGifts(state, currentUser.id);
+    const trialGifts = getMemberTrialGifts(state, currentUser.id);
+
+    let entryType: EntryType | null = null;
+    let subscriptionId: string | undefined;
+    let giftEntitlementId: string | undefined;
+
+    if (cls.kind === 'premium_event' && cls.pricingMode === 'paid_for_all') {
+      return { ok: false, message: 'אירוע פרימיום דורש תשלום ואישור UPay לפני ההרשמה' };
+    }
+
+    if (cls.kind === 'shishitrail' && shishiGifts.length > 0 && !subscription) {
+      entryType = 'shishitrail_gift';
+      giftEntitlementId = shishiGifts[0].id;
+    } else if (subscription && plan) {
+      if (plan.type === 'monthly_limited') {
+        const used = subscription.monthlyUsedCount ?? 0;
+        if (used >= (plan.classesPerMonth ?? 4)) {
+          if (cls.kind === 'shishitrail' && shishiGifts.length > 0) {
+            entryType = 'shishitrail_gift';
+            giftEntitlementId = shishiGifts[0].id;
+          } else {
+            return { ok: false, message: 'ניצלת את כל מכסת האימונים החודשית במנוי המינימום' };
+          }
+        } else {
+          entryType = 'subscription';
+          subscriptionId = subscription.id;
+        }
+      } else if (plan.type === 'punch_card') {
+        if ((subscription.punchesRemaining ?? 0) <= 0) {
+          return { ok: false, message: 'לא נותרו ניקובים בכרטיסייה' };
+        }
+        entryType = 'punch_card';
+        subscriptionId = subscription.id;
+      } else {
+        entryType = 'subscription';
+        subscriptionId = subscription.id;
+      }
+    } else if (cls.kind === 'shishitrail' && shishiGifts.length > 0) {
+      entryType = 'shishitrail_gift';
+      giftEntitlementId = shishiGifts[0].id;
+    } else if (trialGifts.length > 0) {
+      entryType = 'trial_gift';
+      giftEntitlementId = trialGifts[0].id;
+    } else if (currentUser.role !== 'member') {
+      entryType = 'subscription';
+    } else {
+      return { ok: false, message: 'אין מנוי או מתנת שישיטרייל מאושרים ב-UPay' };
+    }
+
+    const newBooking: Booking = {
+      id: `bk-${Date.now()}`,
+      classId,
+      memberId: currentUser.id,
+      subscriptionId,
+      giftEntitlementId,
+      entryType,
+      status: 'booked',
+      bookedAt: new Date().toISOString(),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      bookings: [...prev.bookings, newBooking],
+      subscriptions: prev.subscriptions.map((s) => {
+        if (s.id !== subscriptionId) return s;
+        const p = prev.plans.find((pl) => pl.id === s.planId);
+        if (p?.type === 'punch_card') {
+          return { ...s, punchesRemaining: Math.max(0, (s.punchesRemaining ?? 0) - 1) };
+        }
+        if (p?.type === 'monthly_limited') {
+          return { ...s, monthlyUsedCount: (s.monthlyUsedCount ?? 0) + 1 };
+        }
+        return s;
+      }),
+      giftEntitlements: prev.giftEntitlements.map((g) =>
+        g.id === giftEntitlementId ? { ...g, remainingCount: Math.max(0, g.remainingCount - 1) } : g
+      ),
+    }));
+
+    const msg =
+      entryType === 'shishitrail_gift'
+        ? 'נרשמת לשישיטרייל! נוצלה מתנה אחת מתוך יתרת המתנות שלך.'
+        : 'ההרשמה אושרה! נתראה בשביל 🏃‍♂️';
+    showToast(msg);
+    return { ok: true, message: msg };
+  };
+
+  const cancelBooking = (bookingId: string) => {
+    const booking = state.bookings.find((b) => b.id === bookingId);
+    if (!booking) return { ok: false, message: 'הרשמה לא נמצאה' };
+    const cls = state.classes.find((c) => c.id === booking.classId);
+    if (!cls) return { ok: false, message: 'אימון לא נמצא' };
+
+    const { isLate } = getCancelCutoffInfo(state, cls);
+    const nextStatus = isLate ? 'cancelled_late' : 'cancelled_in_time';
+
+    setState((prev) => ({
+      ...prev,
+      bookings: prev.bookings.map((b) =>
+        b.id === bookingId
+          ? { ...b, status: nextStatus, cancelledAt: new Date().toISOString() }
+          : b
+      ),
+      subscriptions: !isLate
+        ? prev.subscriptions.map((s) => {
+            if (s.id !== booking.subscriptionId) return s;
+            const p = prev.plans.find((pl) => pl.id === s.planId);
+            if (p?.type === 'punch_card') {
+              return { ...s, punchesRemaining: (s.punchesRemaining ?? 0) + 1 };
+            }
+            if (p?.type === 'monthly_limited') {
+              return { ...s, monthlyUsedCount: Math.max(0, (s.monthlyUsedCount ?? 1) - 1) };
+            }
+            return s;
+          })
+        : prev.subscriptions,
+      giftEntitlements: !isLate
+        ? prev.giftEntitlements.map((g) =>
+            g.id === booking.giftEntitlementId
+              ? { ...g, remainingCount: Math.min(g.totalCount, g.remainingCount + 1) }
+              : g
+          )
+        : prev.giftEntitlements,
+    }));
+
+    const msg = isLate
+      ? 'ההרשמה בוטלה באיחור (פחות מהמועד הקובע — הניקוב/מכסה לא הוחזרו, מנוי הכול כלול ללא שינוי).'
+      : 'ההרשמה בוטלה בזמן והמכסה/מתנה הוחזרו לחשבונך.';
+    showToast(msg);
+    return { ok: true, message: msg };
+  };
+
+  const requestSubscriptionCancel = (subscriptionId: string) => {
+    const sub = state.subscriptions.find((s) => s.id === subscriptionId);
+    if (!sub) return;
+    const member = state.members.find((m) => m.id === sub.memberId);
+    const endsAt = getEndOfCurrentCalendarMonth();
+
+    setState((prev) => ({
+      ...prev,
+      subscriptions: prev.subscriptions.map((s) =>
+        s.id === subscriptionId
+          ? {
+              ...s,
+              status: 'cancellation_pending',
+              cancelRequestedAt: new Date().toISOString(),
+              endsAt,
+            }
+          : s
+      ),
+      adminTasks: [
+        {
+          id: `task-${Date.now()}`,
+          type: 'stop_recurring_charge',
+          title: `עצירת חיוב חוזר ב-UPay – ${member?.name ?? 'מתאמן'}`,
+          subtitle: `המנוי פעיל עד ${endsAt} (סוף החודש הקלנדרי). יש לעצור את הוראת הקבע ב-UPay לפני תאריך החיוב הבא.`,
+          memberId: sub.memberId,
+          subscriptionId,
+          dueDate: endsAt,
+          status: 'open',
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.adminTasks,
+      ],
+    }));
+    showToast(`בקשת הביטול נקלטה. המנוי שלך פעיל עד ${endsAt}.`);
+  };
+
+  const simulateUpayWebhook: WeTrailContextValue['simulateUpayWebhook'] = ({
+    memberId,
+    productCode,
+    amount,
+    productLabel,
+    planId,
+    classId,
+    last4 = '4821',
+  }) => {
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const now = new Date();
+    const txId = `UP-${Math.floor(1000000 + Math.random() * 9000000)}`;
+    const nextMonth = new Date(now);
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
+
+    let newSubId: string | undefined;
+    const plan = planId ? state.plans.find((p) => p.id === planId) : undefined;
+    const cls = classId ? state.classes.find((c) => c.id === classId) : undefined;
+
+    const paymentId = `pay-${Date.now()}`;
+
+    setState((prev) => {
+      let subscriptions = [...prev.subscriptions];
+      let bookings = [...prev.bookings];
+      let giftEntitlements = [...prev.giftEntitlements];
+
+      if (plan) {
+        newSubId = `sub-${Date.now()}`;
+        // Expire older expired/pending subs for this member
+        subscriptions = subscriptions.map((s) =>
+          s.memberId === memberId && s.status === 'pending_payment'
+            ? { ...s, status: 'cancelled' as const }
+            : s
+        );
+        subscriptions.push({
+          id: newSubId,
+          memberId,
+          planId: plan.id,
+          status: 'active',
+          paymentVerified: true,
+          startDate: now.toISOString().slice(0, 10),
+          paidThrough: nextMonth.toISOString().slice(0, 10),
+          nextChargeDate: plan.type.startsWith('monthly')
+            ? nextMonth.toISOString().slice(0, 10)
+            : undefined,
+          punchesRemaining: plan.type === 'punch_card' ? plan.punchCount : undefined,
+          monthlyUsedCount: plan.type === 'monthly_limited' ? 0 : undefined,
+        });
+      }
+
+      if (cls) {
+        const alreadyBooked = bookings.some(
+          (b) => b.classId === cls.id && b.memberId === memberId && b.status === 'booked'
+        );
+        if (!alreadyBooked) {
+          bookings.push({
+            id: `bk-${Date.now()}`,
+            classId: cls.id,
+            memberId,
+            paymentId,
+            entryType: 'single_paid',
+            status: 'booked',
+            bookedAt: now.toISOString(),
+          });
+        }
+
+        if (cls.grantsShishitrailCount > 0) {
+          const validUntil = cls.grantsShishitrailValidDays
+            ? new Date(now.getTime() + cls.grantsShishitrailValidDays * 86400000).toISOString()
+            : undefined;
+          giftEntitlements.push({
+            id: `gift-${Date.now()}`,
+            memberId,
+            sourceType: 'premium_event',
+            sourceClassId: cls.id,
+            label: `${cls.grantsShishitrailCount} מתנות שישיטרייל · ${cls.title}`,
+            totalCount: cls.grantsShishitrailCount,
+            remainingCount: cls.grantsShishitrailCount,
+            validUntil,
+            createdAt: now.toISOString(),
+          });
+        }
+      }
+
+      return {
+        ...prev,
+        subscriptions,
+        bookings,
+        giftEntitlements,
+        payments: [
+          {
+            id: paymentId,
+            upayTxId: txId,
+            memberId,
+            subscriptionId: newSubId,
+            classId: cls?.id,
+            amount,
+            last4,
+            payerEmail: member.email,
+            payerPhone: member.phone,
+            upayProductCode: productCode,
+            productLabel,
+            receiptUrl: `https://app.upay.co.il/receipt/${txId}`,
+            status: 'auto_verified',
+            receivedAt: now.toISOString(),
+            matchedAt: now.toISOString(),
+          },
+          ...prev.payments,
+        ],
+      };
+    });
+
+    const bonusText =
+      cls && cls.grantsShishitrailCount > 0
+        ? ` ונוספו ${cls.grantsShishitrailCount} מתנות שישיטרייל לחשבונך!`
+        : ' וכל המיקומים, Waze וה-GPX נפתחו עבורך!';
+    showToast(`אישור תשלום התקבל מ-UPay (${txId})${bonusText}`);
+  };
+
+  const saveClass: WeTrailContextValue['saveClass'] = (input) => {
+    const id = input.id || `cls-${Date.now()}`;
+    const saved: ClassSession = { ...input, id };
+    setState((prev) => {
+      const exists = prev.classes.some((c) => c.id === id);
+      return {
+        ...prev,
+        classes: exists
+          ? prev.classes.map((c) => (c.id === id ? saved : c))
+          : [saved, ...prev.classes],
+      };
+    });
+    const channels = [
+      saved.publishToApp ? 'אפליקציה' : null,
+      saved.publishToWebsite ? 'אתר WordPress' : null,
+    ].filter(Boolean);
+    showToast(`האירוע "${saved.title}" נשמר ופורסם (${channels.join(' + ') || 'טיוטה'})!`);
+    return saved;
+  };
+
+  const duplicateClass = (classId: string) => {
+    const src = state.classes.find((c) => c.id === classId);
+    if (!src) return null;
+    const start = new Date(src.startsAt);
+    const end = new Date(src.endsAt);
+    start.setDate(start.getDate() + 7);
+    end.setDate(end.getDate() + 7);
+    const clone: ClassSession = {
+      ...src,
+      id: `cls-${Date.now()}`,
+      title: `${src.title} (עותק)`,
+      startsAt: start.toISOString(),
+      endsAt: end.toISOString(),
+      status: 'scheduled',
+      gpxFiles: src.gpxFiles.map((g) => ({ ...g, id: `gpx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` })),
+    };
+    setState((prev) => ({ ...prev, classes: [clone, ...prev.classes] }));
+    showToast(`שוכפל אירוע קודם! כעת אפשר לעדכן מלל, תמונה, Waze ו-GPX ולפרסם.`);
+    return clone;
+  };
+
+  const cancelClassByClub = (classId: string) => {
+    const affected = state.bookings.filter((b) => b.classId === classId && b.status === 'booked');
+    setState((prev) => {
+      const subRefunds = new Map<string, number>();
+      const giftRefunds = new Map<string, number>();
+      for (const b of affected) {
+        if (b.subscriptionId) subRefunds.set(b.subscriptionId, (subRefunds.get(b.subscriptionId) ?? 0) + 1);
+        if (b.giftEntitlementId) giftRefunds.set(b.giftEntitlementId, (giftRefunds.get(b.giftEntitlementId) ?? 0) + 1);
+      }
+
+      return {
+        ...prev,
+        classes: prev.classes.map((c) => (c.id === classId ? { ...c, status: 'cancelled' } : c)),
+        bookings: prev.bookings.map((b) =>
+          b.classId === classId && b.status === 'booked'
+            ? { ...b, status: 'cancelled_by_club', cancelledAt: new Date().toISOString() }
+            : b
+        ),
+        subscriptions: prev.subscriptions.map((s) => {
+          const delta = subRefunds.get(s.id) ?? 0;
+          if (!delta) return s;
+          const p = prev.plans.find((pl) => pl.id === s.planId);
+          if (p?.type === 'punch_card') return { ...s, punchesRemaining: (s.punchesRemaining ?? 0) + delta };
+          if (p?.type === 'monthly_limited') return { ...s, monthlyUsedCount: Math.max(0, (s.monthlyUsedCount ?? 0) - delta) };
+          return s;
+        }),
+        giftEntitlements: prev.giftEntitlements.map((g) => {
+          const delta = giftRefunds.get(g.id) ?? 0;
+          return delta ? { ...g, remainingCount: Math.min(g.totalCount, g.remainingCount + delta) } : g;
+        }),
+      };
+    });
+    showToast(`האימון בוטל. ${affected.length} נרשמים זוכו במכסה/מתנה ונשלחה להם הודעה.`);
+  };
+
+  const toggleAttendance = (bookingId: string, attended: boolean) => {
+    if (!currentUser) return;
+    setState((prev) => ({
+      ...prev,
+      bookings: prev.bookings.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status: attended ? 'attended' : 'booked',
+              checkedInAt: attended ? new Date().toISOString() : undefined,
+              checkedInBy: attended ? currentUser.id : undefined,
+            }
+          : b
+      ),
+    }));
+  };
+
+  const addWalkInAttendee: WeTrailContextValue['addWalkInAttendee'] = ({
+    classId,
+    memberId,
+    guestName,
+    guestPhone,
+    entryType,
+  }) => {
+    if (!currentUser) return { ok: false, message: 'לא מחובר' };
+    if (!memberId && !guestName?.trim()) {
+      return { ok: false, message: 'נא לבחור מתאמן קיים או להזין שם אורח' };
+    }
+    // Enforce rule: only admin can tag trial_gift
+    const safeEntryType: EntryType =
+      entryType === 'trial_gift' && currentUser.role !== 'admin' ? 'trial_paid' : entryType;
+
+    const newBooking: Booking = {
+      id: `bk-walkin-${Date.now()}`,
+      classId,
+      memberId: memberId || undefined,
+      guestName: memberId ? undefined : guestName?.trim(),
+      guestPhone: memberId ? undefined : guestPhone?.trim(),
+      entryType: safeEntryType,
+      status: 'attended',
+      isWalkIn: true,
+      bookedAt: new Date().toISOString(),
+      checkedInAt: new Date().toISOString(),
+      checkedInBy: currentUser.id,
+    };
+
+    setState((prev) => ({ ...prev, bookings: [...prev.bookings, newBooking] }));
+    showToast('המתאמן נוסף לרשימת הנוכחים בהצלחה!');
+    return { ok: true, message: 'נוסף בהצלחה' };
+  };
+
+  const updateMemberAdmin: WeTrailContextValue['updateMemberAdmin'] = (memberId, patch) => {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === memberId ? { ...m, ...patch } : m)),
+      auditLog: [
+        {
+          id: `aud-${Date.now()}`,
+          actorId: currentUser.id,
+          actorName: currentUser.name,
+          action: `עדכון כרטיס מתאמן (${Object.keys(patch).join(', ')})`,
+          entity: 'members',
+          entityId: memberId,
+          at: new Date().toISOString(),
+        },
+        ...prev.auditLog,
+      ],
+    }));
+    showToast('פרטי המתאמן עודכנו ונרשמו ביומן');
+  };
+
+  const grantMemberGift: WeTrailContextValue['grantMemberGift'] = ({
+    memberId,
+    sourceType,
+    label,
+    count,
+    validDays = 90,
+  }) => {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    const now = new Date();
+    const validUntil = new Date(now.getTime() + validDays * 86400000).toISOString();
+    setState((prev) => ({
+      ...prev,
+      giftEntitlements: [
+        {
+          id: `gift-${Date.now()}`,
+          memberId,
+          sourceType,
+          label,
+          totalCount: count,
+          remainingCount: count,
+          validUntil,
+          createdAt: now.toISOString(),
+        },
+        ...prev.giftEntitlements,
+      ],
+      auditLog: [
+        {
+          id: `aud-${Date.now()}`,
+          actorId: currentUser.id,
+          actorName: currentUser.name,
+          action: `הענקת ${count} מתנות (${label})`,
+          entity: 'gift_entitlements',
+          entityId: memberId,
+          at: now.toISOString(),
+        },
+        ...prev.auditLog,
+      ],
+    }));
+    showToast(`הוענקו ${count} מתנות בהצלחה!`);
+  };
+
+  const logHealthDeclarationView = (targetMemberId: string) => {
+    if (!currentUser || currentUser.role !== 'admin') return;
+    setState((prev) => ({
+      ...prev,
+      auditLog: [
+        {
+          id: `aud-${Date.now()}`,
+          actorId: currentUser.id,
+          actorName: currentUser.name,
+          action: 'צפייה בהצהרת בריאות',
+          entity: 'health_declarations',
+          entityId: targetMemberId,
+          at: new Date().toISOString(),
+        },
+        ...prev.auditLog,
+      ],
+    }));
+  };
+
+  const completeAdminTask = (taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      adminTasks: prev.adminTasks.map((t) =>
+        t.id === taskId ? { ...t, status: 'done', completedAt: new Date().toISOString() } : t
+      ),
+    }));
+    showToast('המשימה סומנה כבוצעה');
+  };
+
+  const toggleAutomation = (automationId: string) => {
+    setState((prev) => ({
+      ...prev,
+      automations: prev.automations.map((a) =>
+        a.id === automationId ? { ...a, active: !a.active } : a
+      ),
+    }));
+  };
+
+  const updateSettings = (patch: Partial<WeTrailState['settings']>) => {
+    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+    showToast('הגדרות המועדון נשמרו');
+  };
+
+  const updatePlanUpayMapping = (planId: string, upayPaymentUrl: string, upayProductCode: string) => {
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.map((p) =>
+        p.id === planId ? { ...p, upayPaymentUrl, upayProductCode } : p
+      ),
+    }));
+    showToast('מיפוי דף ה-UPay עודכן');
+  };
+
+  const manualMatchPayment = (paymentId: string, memberId: string) => {
+    setState((prev) => ({
+      ...prev,
+      payments: prev.payments.map((p) =>
+        p.id === paymentId
+          ? { ...p, memberId, status: 'manually_matched', matchedAt: new Date().toISOString() }
+          : p
+      ),
+    }));
+    showToast('התשלום הותאם למתאמן');
+  };
+
+  return (
+    <WeTrailContext.Provider
+      value={{
+        state,
+        currentUser,
+        theme,
+        toggleTheme: () => setTheme((t) => (t === 'light' ? 'dark' : 'light')),
+        toast,
+        showToast,
+        pendingOtp,
+        requestEmailOtp,
+        verifyEmailOtp,
+        cancelPendingOtp,
+        logout,
+        switchDemoUser,
+        resetDemoData,
+        submitHealthDeclaration,
+        bookClass,
+        cancelBooking,
+        requestSubscriptionCancel,
+        simulateUpayWebhook,
+        saveClass,
+        duplicateClass,
+        cancelClassByClub,
+        toggleAttendance,
+        addWalkInAttendee,
+        updateMemberAdmin,
+        grantMemberGift,
+        logHealthDeclarationView,
+        completeAdminTask,
+        toggleAutomation,
+        updateSettings,
+        updatePlanUpayMapping,
+        manualMatchPayment,
+      }}
+    >
+      {children}
+    </WeTrailContext.Provider>
+  );
+};
+
+export function useWeTrail(): WeTrailContextValue {
+  const ctx = useContext(WeTrailContext);
+  if (!ctx) throw new Error('useWeTrail must be used inside WeTrailProvider');
+  return ctx;
+}

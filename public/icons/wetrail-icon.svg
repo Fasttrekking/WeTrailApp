@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#110840"/>
+  <path d="M96 344 L190 198 L252 276 L328 164 L416 344 Z" fill="none" stroke="#E4705A" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="328" cy="126" r="24" fill="#E4705A"/>
+  <text x="256" y="424" text-anchor="middle" fill="#FFFFFF" font-family="Heebo, sans-serif" font-weight="900" font-size="68" letter-spacing="-1">WeTrail</text>
+</svg>
