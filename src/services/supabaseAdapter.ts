@@ -1,0 +1,409 @@
+import { supabase } from './supabaseClient';
+import type {
+  AdminTask,
+  AuditLogEntry,
+  AutomationRule,
+  Booking,
+  ClassSession,
+  ClubSettings,
+  EntryType,
+  GiftEntitlement,
+  HealthDeclaration,
+  Member,
+  PaymentRecord,
+  Plan,
+  Subscription,
+  WeTrailState,
+} from '../types/wetrail';
+import { createInitialSeedState } from './seedData';
+
+function assertClient() {
+  if (!supabase) throw new Error('Supabase client is not configured');
+  return supabase;
+}
+
+export async function sendSupabaseEmailOtp(email: string): Promise<{ ok: boolean; error?: string }> {
+  const client = assertClient();
+  const { error } = await client.auth.signInWithOtp({
+    email: email.trim().toLowerCase(),
+    options: { shouldCreateUser: true },
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function verifySupabaseEmailOtp(params: {
+  email: string;
+  token: string;
+  phone: string;
+  name?: string;
+}): Promise<{ ok: boolean; userId?: string; error?: string }> {
+  const client = assertClient();
+  const email = params.email.trim().toLowerCase();
+  const { data, error } = await client.auth.verifyOtp({
+    email,
+    token: params.token.trim(),
+    type: 'email',
+  });
+  if (error || !data.user) {
+    return { ok: false, error: error?.message || 'קוד אימות שגוי או פג תוקף' };
+  }
+
+  // Ensure member row exists with required phone & email
+  const { data: existing } = await client
+    .from('members')
+    .select('id')
+    .eq('id', data.user.id)
+    .maybeSingle();
+
+  if (!existing) {
+    await client.from('members').insert({
+      id: data.user.id,
+      email,
+      phone: params.phone.trim(),
+      name: params.name?.trim() || email.split('@')[0],
+      role: 'member',
+      status: 'active',
+      joined_via: 'app',
+    });
+  }
+
+  return { ok: true, userId: data.user.id };
+}
+
+export async function signOutSupabase(): Promise<void> {
+  if (!supabase) return;
+  await supabase.auth.signOut();
+}
+
+export async function getCurrentSupabaseUserId(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user?.id ?? null;
+}
+
+export async function fetchLiveState(userId: string): Promise<WeTrailState> {
+  const client = assertClient();
+  const fallback = createInitialSeedState();
+
+  const [
+    membersRes,
+    plansRes,
+    subsRes,
+    giftsRes,
+    healthRes,
+    bookingsRes,
+    paymentsRes,
+    tasksRes,
+    autRes,
+    auditRes,
+    settingsRes,
+  ] = await Promise.all([
+    client.from('members').select('*'),
+    client.from('plans').select('*').order('price', { ascending: false }),
+    client.from('subscriptions').select('*'),
+    client.from('gift_entitlements').select('*'),
+    client.from('health_declarations').select('*'),
+    client.from('bookings').select('*'),
+    client.from('payments').select('*').order('received_at', { ascending: false }),
+    client.from('admin_tasks').select('*').order('created_at', { ascending: false }),
+    client.from('automations').select('*'),
+    client.from('audit_log').select('*').order('at', { ascending: false }).limit(50),
+    client.from('settings').select('*').eq('id', 1).maybeSingle(),
+  ]);
+
+  const members: Member[] = (membersRes.data ?? []).map((r: any) => ({
+    id: r.id,
+    email: r.email,
+    phone: r.phone,
+    name: r.name,
+    role: r.role,
+    status: r.status === 'blocked' ? 'blocked' : 'active',
+    emergencyContactName: r.emergency_contact_name ?? undefined,
+    emergencyContactPhone: r.emergency_contact_phone ?? undefined,
+    joinedVia: r.joined_via ?? 'app',
+    createdAt: r.created_at,
+  }));
+
+  const me = members.find((m) => m.id === userId);
+  const isStaff = me?.role === 'admin' || me?.role === 'trainer';
+
+  // Staff read full classes table; members MUST go through RLS-gated RPC get_classes_gated()
+  const classesRaw = isStaff
+    ? (await client.from('classes').select('*').order('starts_at', { ascending: true })).data ?? []
+    : (await client.rpc('get_classes_gated')).data ?? [];
+
+  const classes: ClassSession[] = classesRaw.map((c: any) => ({
+    id: c.id,
+    kind: c.kind,
+    title: c.title,
+    description: c.description ?? '',
+    trainerId: c.trainer_id ?? '',
+    trainerName: c.trainer_name ?? 'מאמן WeTrail',
+    paceGroup: c.pace_group ?? undefined,
+    startsAt: c.starts_at,
+    endsAt: c.ends_at,
+    capacity: c.capacity,
+    status: c.status,
+    coverImageUrl: c.cover_image_url ?? undefined,
+    meetingPoint: c.meeting_point ?? '',
+    wazeUrl: c.waze_url ?? '',
+    gpxFiles: Array.isArray(c.gpx_files) ? c.gpx_files : [],
+    registrationMode: c.registration_mode ?? 'in_app',
+    landingUrl: c.landing_url ?? undefined,
+    pricingMode: c.pricing_mode ?? 'included_for_members',
+    priceRegular: c.price_regular != null ? Number(c.price_regular) : undefined,
+    priceMember: c.price_member != null ? Number(c.price_member) : undefined,
+    upayUrlRegular: c.upay_url_regular ?? undefined,
+    upayUrlMember: c.upay_url_member ?? undefined,
+    upayProductCodeRegular: c.upay_product_code_regular ?? undefined,
+    upayProductCodeMember: c.upay_product_code_member ?? undefined,
+    grantsShishitrailCount: c.grants_shishitrail_count ?? 0,
+    grantsShishitrailValidDays: c.grants_shishitrail_valid_days ?? undefined,
+    cancelCutoffHours: c.cancel_cutoff_hours ?? undefined,
+    cancelPolicyText: c.cancel_policy_text ?? undefined,
+    featured: Boolean(c.featured),
+    publishToApp: c.publish_to_app ?? true,
+    publishToWebsite: Boolean(c.publish_to_website),
+    locationVisibleAt: c.location_visible_at ?? undefined,
+  }));
+
+  const plans: Plan[] = (plansRes.data ?? []).map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    type: p.type,
+    price: Number(p.price),
+    classesPerMonth: p.classes_per_month ?? undefined,
+    punchCount: p.punch_count ?? undefined,
+    description: p.description ?? '',
+    upayPaymentUrl: p.upay_payment_url ?? '',
+    upayProductCode: p.upay_product_code ?? '',
+    active: Boolean(p.active),
+  }));
+
+  const subscriptions: Subscription[] = (subsRes.data ?? []).map((s: any) => ({
+    id: s.id,
+    memberId: s.member_id,
+    planId: s.plan_id,
+    status: s.status,
+    paymentVerified: Boolean(s.payment_verified),
+    startDate: s.start_date,
+    paidThrough: s.paid_through ?? undefined,
+    nextChargeDate: s.next_charge_date ?? undefined,
+    punchesRemaining: s.punches_remaining ?? undefined,
+    cancelRequestedAt: s.cancel_requested_at ?? undefined,
+    endsAt: s.ends_at ?? undefined,
+  }));
+
+  const giftEntitlements: GiftEntitlement[] = (giftsRes.data ?? []).map((g: any) => ({
+    id: g.id,
+    memberId: g.member_id,
+    sourceType: g.source_type,
+    sourceClassId: g.source_class_id ?? undefined,
+    label: g.label,
+    totalCount: g.total_count,
+    remainingCount: g.remaining_count,
+    validUntil: g.valid_until ?? undefined,
+    createdAt: g.created_at,
+  }));
+
+  const healthDeclarations: HealthDeclaration[] = (healthRes.data ?? []).map((h: any) => ({
+    id: h.id,
+    memberId: h.member_id,
+    answers: h.answers,
+    textVersion: h.text_version,
+    declaredAt: h.declared_at,
+    validUntil: h.valid_until,
+    hasFlags: Boolean(h.has_flags),
+    confirmed: Boolean(h.confirmed),
+  }));
+
+  const bookings: Booking[] = (bookingsRes.data ?? []).map((b: any) => ({
+    id: b.id,
+    classId: b.class_id,
+    memberId: b.member_id ?? undefined,
+    guestName: b.guest_name ?? undefined,
+    guestPhone: b.guest_phone ?? undefined,
+    subscriptionId: b.subscription_id ?? undefined,
+    giftEntitlementId: b.gift_entitlement_id ?? undefined,
+    paymentId: b.payment_id ?? undefined,
+    entryType: b.entry_type,
+    status: b.status,
+    isWalkIn: Boolean(b.is_walk_in),
+    bookedAt: b.booked_at,
+    cancelledAt: b.cancelled_at ?? undefined,
+    checkedInAt: b.checked_in_at ?? undefined,
+    checkedInBy: b.checked_in_by ?? undefined,
+  }));
+
+  const payments: PaymentRecord[] = (paymentsRes.data ?? []).map((p: any) => ({
+    id: p.id,
+    upayTxId: p.upay_tx_id ?? p.id,
+    orderRef: p.order_ref ?? undefined,
+    memberId: p.member_id ?? undefined,
+    subscriptionId: p.subscription_id ?? undefined,
+    classId: p.class_id ?? undefined,
+    amount: Number(p.amount),
+    last4: p.last4 ?? undefined,
+    payerEmail: p.payer_email ?? '',
+    payerPhone: p.payer_phone ?? undefined,
+    upayProductCode: p.upay_product_code ?? '',
+    productLabel: p.upay_product_code ?? 'תשלום UPay',
+    receiptUrl: p.receipt_url ?? undefined,
+    status: p.status,
+    receivedAt: p.received_at,
+    matchedAt: p.matched_at ?? undefined,
+  }));
+
+  const adminTasks: AdminTask[] = (tasksRes.data ?? []).map((t: any) => ({
+    id: t.id,
+    type: t.type,
+    title: t.title,
+    memberId: t.member_id ?? undefined,
+    subscriptionId: t.subscription_id ?? undefined,
+    dueDate: t.due_date ?? undefined,
+    status: t.status,
+    createdAt: t.created_at,
+    completedAt: t.completed_at ?? undefined,
+  }));
+
+  const automations: AutomationRule[] = (autRes.data ?? []).map((a: any) => ({
+    id: a.id,
+    name: a.name,
+    trigger: a.trigger,
+    description: a.template,
+    channel: a.channel,
+    active: Boolean(a.active),
+  }));
+
+  const auditLog: AuditLogEntry[] = (auditRes.data ?? []).map((l: any) => ({
+    id: l.id,
+    actorId: l.actor_id ?? '',
+    actorName: members.find((m) => m.id === l.actor_id)?.name ?? 'מערכת',
+    action: l.action,
+    entity: l.entity,
+    entityId: l.entity_id ?? undefined,
+    at: l.at,
+  }));
+
+  const s = settingsRes.data;
+  const settings: ClubSettings = {
+    clubName: s?.club_name ?? fallback.settings.clubName,
+    clubTagline: fallback.settings.clubTagline,
+    clubAbout: fallback.settings.clubAbout,
+    cancelCutoffHours: s?.cancel_cutoff_hours ?? 12,
+    showAttendeeNames: Boolean(s?.show_attendee_names),
+    websiteUrl: s?.website_url ?? fallback.settings.websiteUrl,
+  };
+
+  return {
+    members,
+    healthDeclarations,
+    plans,
+    subscriptions,
+    giftEntitlements,
+    classes,
+    bookings,
+    payments,
+    adminTasks,
+    automations,
+    auditLog,
+    settings,
+  };
+}
+
+export async function persistHealthDeclarationLive(
+  memberId: string,
+  answers: HealthDeclaration['answers'],
+  hasFlags: boolean
+): Promise<void> {
+  const client = assertClient();
+  await client.from('health_declarations').insert({
+    member_id: memberId,
+    answers,
+    has_flags: hasFlags,
+    confirmed: true,
+  });
+}
+
+export async function persistBookingLive(booking: {
+  classId: string;
+  memberId: string;
+  subscriptionId?: string;
+  giftEntitlementId?: string;
+  entryType: EntryType;
+  isWalkIn?: boolean;
+  checkedInBy?: string;
+}): Promise<void> {
+  const client = assertClient();
+  await client.from('bookings').insert({
+    class_id: booking.classId,
+    member_id: booking.memberId,
+    subscription_id: booking.subscriptionId ?? null,
+    gift_entitlement_id: booking.giftEntitlementId ?? null,
+    entry_type: booking.entryType,
+    status: booking.isWalkIn ? 'attended' : 'booked',
+    is_walk_in: Boolean(booking.isWalkIn),
+    checked_in_at: booking.isWalkIn ? new Date().toISOString() : null,
+    checked_in_by: booking.checkedInBy ?? null,
+  });
+}
+
+export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
+  const client = assertClient();
+
+  let coverUrl = cls.coverImageUrl ?? null;
+  // If user uploaded a local image (DataURL), upload to Supabase Storage 'event-covers'
+  if (coverUrl && coverUrl.startsWith('data:image/')) {
+    const res = await fetch(coverUrl);
+    const blob = await res.blob();
+    const ext = blob.type.split('/')[1] || 'jpg';
+    const path = `covers/${Date.now()}.${ext}`;
+    const { error } = await client.storage.from('event-covers').upload(path, blob, { upsert: true });
+    if (!error) {
+      const { data } = client.storage.from('event-covers').getPublicUrl(path);
+      coverUrl = data.publicUrl;
+    }
+  }
+
+  const row = {
+    kind: cls.kind,
+    title: cls.title,
+    description: cls.description,
+    trainer_id: cls.trainerId || null,
+    trainer_name: cls.trainerName,
+    starts_at: cls.startsAt,
+    ends_at: cls.endsAt,
+    capacity: cls.capacity,
+    status: cls.status,
+    cover_image_url: coverUrl,
+    meeting_point: cls.meetingPoint,
+    waze_url: cls.wazeUrl,
+    gpx_files: cls.gpxFiles,
+    registration_mode: cls.registrationMode,
+    landing_url: cls.landingUrl ?? null,
+    pricing_mode: cls.pricingMode,
+    price_regular: cls.priceRegular ?? null,
+    price_member: cls.priceMember ?? null,
+    upay_url_regular: cls.upayUrlRegular ?? null,
+    upay_url_member: cls.upayUrlMember ?? null,
+    upay_product_code_regular: cls.upayProductCodeRegular ?? null,
+    upay_product_code_member: cls.upayProductCodeMember ?? null,
+    grants_shishitrail_count: cls.grantsShishitrailCount,
+    grants_shishitrail_valid_days: cls.grantsShishitrailValidDays ?? null,
+    cancel_cutoff_hours: cls.cancelCutoffHours ?? null,
+    cancel_policy_text: cls.cancelPolicyText ?? null,
+    featured: cls.featured,
+    publish_to_app: cls.publishToApp,
+    publish_to_website: cls.publishToWebsite,
+    location_visible_at: cls.locationVisibleAt ?? null,
+  };
+
+  // UUID check: if existing UUID, update; else insert
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cls.id);
+  if (isUuid) {
+    await client.from('classes').update(row).eq('id', cls.id);
+  } else {
+    await client.from('classes').insert(row);
+  }
+}

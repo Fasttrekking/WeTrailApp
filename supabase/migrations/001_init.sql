@@ -12,7 +12,9 @@ create table if not exists public.members (
   phone text not null unique,
   name text not null,
   role text not null default 'member' check (role in ('member', 'trainer', 'admin')),
-  status text not null default 'active' check (status in ('active', 'blocked')),
+  status text not null default 'active' check (status in ('active', 'past_member', 'blocked')),
+  marketing_opt_in boolean not null default true,
+  last_plan_name text,
   emergency_contact_name text,
   emergency_contact_phone text,
   joined_via text default 'app',
@@ -534,3 +536,51 @@ create policy "payments_admin_all" on public.payments for all using (public.is_a
 create policy "tasks_admin_all" on public.admin_tasks for all using (public.is_admin());
 create policy "automations_admin_all" on public.automations for all using (public.is_admin());
 create policy "audit_admin_all" on public.audit_log for all using (public.is_admin());
+
+-- =========================================================
+-- 10. STORAGE BUCKETS (COVER IMAGES + PRIVATE GPX ROUTES)
+-- =========================================================
+insert into storage.buckets (id, name, public)
+values ('event-covers', 'event-covers', true)
+on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('gpx-routes', 'gpx-routes', false)
+on conflict (id) do nothing;
+
+-- Cover images: public read (used on app + WordPress calendar), admin upload/delete
+create policy "covers_public_read" on storage.objects
+  for select using (bucket_id = 'event-covers');
+create policy "covers_admin_write" on storage.objects
+  for insert with check (bucket_id = 'event-covers' and public.is_admin());
+create policy "covers_admin_delete" on storage.objects
+  for delete using (bucket_id = 'event-covers' and public.is_admin());
+
+-- GPX files: authenticated entitled members (via signed URL or staff read), admin upload
+create policy "gpx_staff_read" on storage.objects
+  for select using (bucket_id = 'gpx-routes' and public.is_staff());
+create policy "gpx_admin_write" on storage.objects
+  for insert with check (bucket_id = 'gpx-routes' and public.is_admin());
+create policy "gpx_admin_delete" on storage.objects
+  for delete using (bucket_id = 'gpx-routes' and public.is_admin());
+
+-- =========================================================
+-- 11. SEED DEFAULT PLANS & AUTOMATIONS FOR FIRST LAUNCH
+-- =========================================================
+insert into public.plans (name, type, price, classes_per_month, punch_count, description, upay_product_code, active)
+values
+  ('הכול כלול', 'monthly_unlimited', 360, null, null, 'כניסה חופשית לכל אימוני השבוע ושישיטרייל + מחיר מנוי באירועי פרימיום', 'UPAY-UNLIMITED', true),
+  ('מינימום', 'monthly_limited', 240, 4, null, '4 אימונים בחודש, חידוש חודשי אוטומטי ב-UPay', 'UPAY-MINIMUM', true),
+  ('כרטיסייה (8 כניסות)', 'punch_card', 480, null, 8, '8 כניסות גמישות לאימוני המועדון ולשישיטרייל', 'UPAY-PUNCH-8', true),
+  ('אימון בודד / ניסיון בתשלום', 'single', 75, null, null, 'כניסה חד-פעמית לאימון אחד, ללא התחייבות', 'UPAY-SINGLE', true)
+on conflict (upay_product_code) do nothing;
+
+insert into public.automations (name, trigger, channel, template, active)
+values
+  ('תזכורת לפני אימון', 'class_reminder', 'whatsapp', 'תזכורת: האימון שלך ב-WeTrail מתחיל בעוד 12 שעות. מיקום ו-Waze באפליקציה.', true),
+  ('אישור תשלום ופתיחת גישה מ-UPay', 'payment_received', 'email', 'התשלום אומת ב-UPay! הגישה למיקומים, Waze ו-GPX פתוחה באפליקציית WeTrail.', true),
+  ('ביטול אימון על ידי המועדון', 'class_cancelled_by_club', 'whatsapp', 'האימון בוטל על ידי המועדון והמכסה/מתנה הוחזרו לחשבונך.', true),
+  ('חידוש שנתי של הצהרת בריאות', 'health_declaration_expiring', 'email', 'הצהרת הבריאות השנתית שלך עומדת לפוג — לחידוש מהיר היכנס/י לאפליקציה.', true),
+  ('התראת מנהל · כרטיס לא חויב ב-UPay', 'renewal_failed', 'email', 'חיוב חודשי נכשל ב-UPay והמנוי הועבר לסטטוס פג תוקף.', true),
+  ('נותרה מתנת שישיטרייל / כניסה אחרונה', 'last_punch', 'email', 'נותרה לך כניסה אחרונה! לחידוש מהיר היכנס/י לאפליקציית WeTrail.', true)
+on conflict (trigger) do nothing;

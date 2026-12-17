@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { WeTrailProvider, useWeTrail } from './context/WeTrailContext';
 import { DemoRoleBar } from './components/DemoRoleBar';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { AuthScreen } from './pages/member/AuthScreen';
 import { HealthDeclarationScreen } from './pages/member/HealthDeclarationScreen';
 import { MemberApp } from './pages/member/MemberApp';
@@ -32,6 +33,7 @@ const WeTrailRouter: React.FC = () => {
   return (
     <>
       <DemoRoleBar />
+      <PwaInstallBanner />
       {toast ? (
         <div className="wt-toast" role="status" aria-live="polite">
           {toast}

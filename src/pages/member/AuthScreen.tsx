@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { ArrowRight, Lock, Mail, Phone, ShieldCheck } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
+import { API_MODE } from '../../services/supabaseClient';
 
 export const AuthScreen: React.FC = () => {
   const { pendingOtp, requestEmailOtp, verifyEmailOtp, cancelPendingOtp, state } = useWeTrail();
@@ -8,13 +9,16 @@ export const AuthScreen: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = requestEmailOtp(email, phone, name);
+    setSubmitting(true);
+    const res = await requestEmailOtp(email, phone, name);
+    setSubmitting(false);
     if (!res.ok) {
       setError(res.error || 'שגיאה בשליחת הקוד');
       return;
@@ -48,10 +52,12 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
-  const handleVerify = (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = verifyEmailOtp(digits.join(''));
+    setSubmitting(true);
+    const res = await verifyEmailOtp(digits.join(''));
+    setSubmitting(false);
     if (!res.ok) setError(res.error || 'קוד שגוי');
   };
 
@@ -115,36 +121,38 @@ export const AuthScreen: React.FC = () => {
             ))}
           </div>
 
-          <div
-            style={{
-              marginTop: 14,
-              padding: '10px 12px',
-              borderRadius: 12,
-              background: 'rgba(228,112,90,0.14)',
-              border: '1px solid rgba(228,112,90,0.35)',
-              fontSize: 13,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <span>קוד דמו לבדיקה מהירה: <strong>482710</strong></span>
-            <button
-              type="button"
-              onClick={() => setDigits(['4', '8', '2', '7', '1', '0'])}
+          {API_MODE === 'mock' ? (
+            <div
               style={{
-                background: '#E4705A',
-                color: '#110840',
-                border: 0,
-                borderRadius: 8,
-                padding: '4px 10px',
-                fontWeight: 800,
-                fontSize: 12,
+                marginTop: 14,
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: 'rgba(228,112,90,0.14)',
+                border: '1px solid rgba(228,112,90,0.35)',
+                fontSize: 13,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
               }}
             >
-              מלא קוד
-            </button>
-          </div>
+              <span>קוד דמו לבדיקה מהירה: <strong>482710</strong></span>
+              <button
+                type="button"
+                onClick={() => setDigits(['4', '8', '2', '7', '1', '0'])}
+                style={{
+                  background: '#E4705A',
+                  color: '#110840',
+                  border: 0,
+                  borderRadius: 8,
+                  padding: '4px 10px',
+                  fontWeight: 800,
+                  fontSize: 12,
+                }}
+              >
+                מלא קוד
+              </button>
+            </div>
+          ) : null}
 
           {error ? (
             <div style={{ color: '#fca5a5', fontSize: 13, marginTop: 10, fontWeight: 600 }}>
@@ -168,8 +176,8 @@ export const AuthScreen: React.FC = () => {
             לא קיבלתי קוד, שלחו שוב למייל
           </button>
 
-          <button type="submit" className="wt-btn" style={{ marginTop: 22 }}>
-            כניסה ואימות מנוי
+          <button type="submit" className="wt-btn" style={{ marginTop: 22 }} disabled={submitting}>
+            {submitting ? 'מאמת קוד...' : 'כניסה ואימות מנוי'}
           </button>
         </form>
       </div>
@@ -245,9 +253,9 @@ export const AuthScreen: React.FC = () => {
           </div>
         ) : null}
 
-        <button type="submit" className="wt-btn" style={{ marginTop: 22 }}>
+        <button type="submit" className="wt-btn" style={{ marginTop: 22 }} disabled={submitting}>
           <ShieldCheck size={18} />
-          שלחו לי קוד אימות למייל
+          {submitting ? 'שולח קוד למייל...' : 'שלחו לי קוד אימות למייל'}
         </button>
 
         <div
@@ -265,60 +273,62 @@ export const AuthScreen: React.FC = () => {
         </div>
       </form>
 
-      {/* Quick demo shortcuts */}
-      <div
-        style={{
-          marginTop: 28,
-          paddingTop: 18,
-          borderTop: '1px solid rgba(255,255,255,0.12)',
-        }}
-      >
-        <div style={{ fontSize: 12, color: '#CFCBEA', marginBottom: 8 }}>
-          מילוי מהיר לבדיקה (מצב דמו):
+      {/* Quick demo shortcuts (hidden in live Supabase mode) */}
+      {API_MODE === 'mock' ? (
+        <div
+          style={{
+            marginTop: 28,
+            paddingTop: 18,
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+          }}
+        >
+          <div style={{ fontSize: 12, color: '#CFCBEA', marginBottom: 8 }}>
+            מילוי מהיר לבדיקה (מצב דמו):
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <button
+              type="button"
+              className="wt-icon-btn"
+              style={{ fontSize: 11, minHeight: 30 }}
+              onClick={() => fillDemoUser('noa.levi@example.com', '052-4112233')}
+            >
+              נועה (מנוי פעיל)
+            </button>
+            <button
+              type="button"
+              className="wt-icon-btn"
+              style={{ fontSize: 11, minHeight: 30 }}
+              onClick={() => fillDemoUser('daniel.cohen@example.com', '050-7334455')}
+            >
+              דניאל (4 מתנות שישיטרייל)
+            </button>
+            <button
+              type="button"
+              className="wt-icon-btn"
+              style={{ fontSize: 11, minHeight: 30 }}
+              onClick={() => fillDemoUser('oren.shemesh@example.com', '053-6007788')}
+            >
+              אורן (נעול – פג תוקף)
+            </button>
+            <button
+              type="button"
+              className="wt-icon-btn"
+              style={{ fontSize: 11, minHeight: 30 }}
+              onClick={() => fillDemoUser('yael@wetrail.co.il', '054-5552003')}
+            >
+              יעל בר (מאמנת)
+            </button>
+            <button
+              type="button"
+              className="wt-icon-btn"
+              style={{ fontSize: 11, minHeight: 30 }}
+              onClick={() => fillDemoUser('etty@wetrail.co.il', '052-5551001')}
+            >
+              עטי (מנהלת)
+            </button>
+          </div>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          <button
-            type="button"
-            className="wt-icon-btn"
-            style={{ fontSize: 11, minHeight: 30 }}
-            onClick={() => fillDemoUser('noa.levi@example.com', '052-4112233')}
-          >
-            נועה (מנוי פעיל)
-          </button>
-          <button
-            type="button"
-            className="wt-icon-btn"
-            style={{ fontSize: 11, minHeight: 30 }}
-            onClick={() => fillDemoUser('daniel.cohen@example.com', '050-7334455')}
-          >
-            דניאל (4 מתנות שישיטרייל)
-          </button>
-          <button
-            type="button"
-            className="wt-icon-btn"
-            style={{ fontSize: 11, minHeight: 30 }}
-            onClick={() => fillDemoUser('oren.shemesh@example.com', '053-6007788')}
-          >
-            אורן (נעול – פג תוקף)
-          </button>
-          <button
-            type="button"
-            className="wt-icon-btn"
-            style={{ fontSize: 11, minHeight: 30 }}
-            onClick={() => fillDemoUser('yael@wetrail.co.il', '054-5552003')}
-          >
-            יעל בר (מאמנת)
-          </button>
-          <button
-            type="button"
-            className="wt-icon-btn"
-            style={{ fontSize: 11, minHeight: 30 }}
-            onClick={() => fillDemoUser('etty@wetrail.co.il', '052-5551001')}
-          >
-            עטי (מנהלת)
-          </button>
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 };

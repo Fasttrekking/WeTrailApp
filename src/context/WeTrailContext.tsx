@@ -17,6 +17,17 @@ import {
   isHealthDeclarationValid,
 } from '../services/wetrailEngine';
 import { getEndOfCurrentCalendarMonth, normalizePhone } from '../utils/formatters';
+import { API_MODE, supabase } from '../services/supabaseClient';
+import {
+  fetchLiveState,
+  getCurrentSupabaseUserId,
+  persistBookingLive,
+  persistHealthDeclarationLive,
+  persistSaveClassLive,
+  sendSupabaseEmailOtp,
+  signOutSupabase,
+  verifySupabaseEmailOtp,
+} from '../services/supabaseAdapter';
 
 const STORAGE_KEY = 'wetrail_app_state_v2_1';
 const SESSION_KEY = 'wetrail_session_v2';
@@ -45,8 +56,13 @@ interface WeTrailContextValue {
 
   // Auth (Email OTP + Phone)
   pendingOtp: PendingOtp | null;
-  requestEmailOtp: (email: string, phone: string, name?: string) => { ok: boolean; error?: string; demoCode?: string };
-  verifyEmailOtp: (code: string) => { ok: boolean; error?: string };
+  isLiveSyncing: boolean;
+  requestEmailOtp: (
+    email: string,
+    phone: string,
+    name?: string
+  ) => Promise<{ ok: boolean; error?: string; demoCode?: string }>;
+  verifyEmailOtp: (code: string) => Promise<{ ok: boolean; error?: string }>;
   cancelPendingOtp: () => void;
   logout: () => void;
   switchDemoUser: (memberId: string) => void;
@@ -129,12 +145,53 @@ function loadInitialSession(state: WeTrailState): string | null {
 
 export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<WeTrailState>(loadInitialState);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() => loadInitialSession(loadInitialState()));
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
+    API_MODE === 'supabase' ? null : loadInitialSession(loadInitialState())
+  );
   const [pendingOtp, setPendingOtp] = useState<PendingOtp | null>(null);
+  const [isLiveSyncing, setIsLiveSyncing] = useState<boolean>(API_MODE === 'supabase');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [toast, setToast] = useState<string | null>(null);
 
+  // Sync with real Supabase Auth & Database when VITE_API_MODE=supabase
   useEffect(() => {
+    if (API_MODE !== 'supabase' || !supabase) return;
+    let active = true;
+
+    const refresh = async (uid: string | null) => {
+      if (!active) return;
+      if (!uid) {
+        setCurrentUserId(null);
+        setIsLiveSyncing(false);
+        return;
+      }
+      setIsLiveSyncing(true);
+      try {
+        const live = await fetchLiveState(uid);
+        if (!active) return;
+        setState(live);
+        setCurrentUserId(uid);
+      } catch (err) {
+        console.error('Supabase sync error:', err);
+      } finally {
+        if (active) setIsLiveSyncing(false);
+      }
+    };
+
+    getCurrentSupabaseUserId().then(refresh);
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      refresh(session?.user?.id ?? null);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (API_MODE === 'supabase') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -169,7 +226,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.setItem(SESSION_KEY, JSON.stringify(info));
   };
 
-  const requestEmailOtp = (emailRaw: string, phoneRaw: string, nameRaw?: string) => {
+  const requestEmailOtp = async (emailRaw: string, phoneRaw: string, nameRaw?: string) => {
     const email = emailRaw.trim().toLowerCase();
     const phone = normalizePhone(phoneRaw);
     if (!email || !email.includes('@')) {
@@ -177,6 +234,20 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     if (!phone || phone.length < 9) {
       return { ok: false, error: 'חובה להזין מספר טלפון נייד תקין לזיהוי במערכת' };
+    }
+
+    if (API_MODE === 'supabase') {
+      const sent = await sendSupabaseEmailOtp(email);
+      if (!sent.ok) return { ok: false, error: sent.error || 'שגיאה בשליחת קוד למייל' };
+      setPendingOtp({
+        email,
+        phone: phoneRaw.trim(),
+        name: nameRaw?.trim(),
+        code: '',
+        isNewUser: false,
+      });
+      showToast(`נשלח קוד אימות בן 6 ספרות למייל ${email}`);
+      return { ok: true };
     }
 
     const existing = state.members.find(
@@ -194,9 +265,29 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { ok: true, demoCode: code };
   };
 
-  const verifyEmailOtp = (inputCode: string) => {
+  const verifyEmailOtp = async (inputCode: string) => {
     if (!pendingOtp) return { ok: false, error: 'לא נשלח קוד אימות' };
-    if (inputCode.replace(/\s/g, '') !== pendingOtp.code) {
+    const cleanCode = inputCode.replace(/\s/g, '');
+
+    if (API_MODE === 'supabase') {
+      const res = await verifySupabaseEmailOtp({
+        email: pendingOtp.email,
+        token: cleanCode,
+        phone: pendingOtp.phone,
+        name: pendingOtp.name,
+      });
+      if (!res.ok || !res.userId) {
+        return { ok: false, error: res.error || 'קוד אימות שגוי' };
+      }
+      const live = await fetchLiveState(res.userId);
+      setState(live);
+      setCurrentUserId(res.userId);
+      setPendingOtp(null);
+      showToast('האימות הושלם בהצלחה! נבדק סטטוס המנוי שלך.');
+      return { ok: true };
+    }
+
+    if (cleanCode !== pendingOtp.code) {
       return { ok: false, error: 'קוד האימות שגוי (בדמו הקוד הוא 482710)' };
     }
 
@@ -235,6 +326,9 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const cancelPendingOtp = () => setPendingOtp(null);
 
   const logout = () => {
+    if (API_MODE === 'supabase') {
+      void signOutSupabase();
+    }
     setCurrentUserId(null);
     setPendingOtp(null);
     localStorage.removeItem(SESSION_KEY);
@@ -297,6 +391,9 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ]
         : prev.adminTasks,
     }));
+    if (API_MODE === 'supabase') {
+      void persistHealthDeclarationLive(currentUser.id, answers, hasFlags);
+    }
     showToast('הצהרת הבריאות נשמרה בהצלחה לשנה הקרובה!');
   };
 
@@ -414,6 +511,16 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ),
     }));
 
+    if (API_MODE === 'supabase') {
+      void persistBookingLive({
+        classId,
+        memberId: currentUser.id,
+        subscriptionId,
+        giftEntitlementId,
+        entryType,
+      });
+    }
+
     const msg =
       entryType === 'staff_as_member'
         ? 'נרשמת לאימון כמתאמן/ת! (השתתפות זו לא תיספר בדוח העבודה של המאמן).'
@@ -461,6 +568,13 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
           )
         : prev.giftEntitlements,
     }));
+
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('bookings')
+        .update({ status: nextStatus, cancelled_at: new Date().toISOString() })
+        .eq('id', bookingId);
+    }
 
     const msg = isLate
       ? 'ההרשמה בוטלה באיחור (פחות מהמועד הקובע — הניקוב/מכסה לא הוחזרו, מנוי הכול כלול ללא שינוי).'
@@ -638,6 +752,9 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
           : [saved, ...prev.classes],
       };
     });
+    if (API_MODE === 'supabase') {
+      void persistSaveClassLive(saved);
+    }
     const channels = [
       saved.publishToApp ? 'אפליקציה' : null,
       saved.publishToWebsite ? 'אתר WordPress' : null,
@@ -770,6 +887,16 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
 
     setState((prev) => ({ ...prev, bookings: [...prev.bookings, newBooking] }));
+    if (API_MODE === 'supabase') {
+      void persistBookingLive({
+        classId,
+        memberId,
+        entryType: safeEntryType,
+        isWalkIn: true,
+        checkedInBy: currentUser.id,
+      });
+    }
+
     showToast(`${targetMember.name} נוסף/ה לרשימת הנוכחים (הצהרת בריאות אומתה ✓)`);
     return { ok: true, message: 'נוסף בהצלחה' };
   };
@@ -911,6 +1038,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toast,
         showToast,
         pendingOtp,
+        isLiveSyncing,
         requestEmailOtp,
         verifyEmailOtp,
         cancelPendingOtp,
