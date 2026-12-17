@@ -17,14 +17,19 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const res = await requestEmailOtp(email, phone, name);
-    setSubmitting(false);
-    if (!res.ok) {
-      setError(res.error || 'שגיאה בשליחת הקוד');
-      return;
+    try {
+      const res = await requestEmailOtp(email, phone, name);
+      if (!res.ok) {
+        setError(res.error || 'שגיאה בשליחת הקוד');
+        return;
+      }
+      setDigits(['', '', '', '', '', '']);
+      window.setTimeout(() => inputRefs.current[0]?.focus(), 80);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'שגיאה לא צפויה בשליחת האימות');
+    } finally {
+      setSubmitting(false);
     }
-    setDigits(['', '', '', '', '', '']);
-    window.setTimeout(() => inputRefs.current[0]?.focus(), 80);
   };
 
   const handleDigitChange = (idx: number, raw: string) => {
@@ -56,9 +61,14 @@ export const AuthScreen: React.FC = () => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const res = await verifyEmailOtp(digits.join(''));
-    setSubmitting(false);
-    if (!res.ok) setError(res.error || 'קוד שגוי');
+    try {
+      const res = await verifyEmailOtp(digits.join(''));
+      if (!res.ok) setError(res.error || 'קוד שגוי');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'שגיאה באימות הקוד');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const fillDemoUser = (memberEmail: string, memberPhone: string) => {

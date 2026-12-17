@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { supabase, supabaseInitError } from './supabaseClient';
 import type {
   AdminTask,
   AuditLogEntry,
@@ -18,22 +18,31 @@ import type {
 import { createInitialSeedState } from './seedData';
 
 function assertClient() {
-  if (!supabase) throw new Error('Supabase client is not configured');
+  if (!supabase) {
+    throw new Error(
+      supabaseInitError ||
+        'החיבור ל-Supabase אינו מוגדר ב-Vercel (בדקי את VITE_SUPABASE_URL ו-VITE_SUPABASE_ANON_KEY ובצעי Redeploy).'
+    );
+  }
   return supabase;
 }
 
 export async function sendSupabaseEmailOtp(email: string): Promise<{ ok: boolean; error?: string }> {
-  const client = assertClient();
-  const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
-  const { error } = await client.auth.signInWithOtp({
-    email: email.trim().toLowerCase(),
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: redirectTo,
-    },
-  });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  try {
+    const client = assertClient();
+    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const { error } = await client.auth.signInWithOtp({
+      email: email.trim().toLowerCase(),
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: redirectTo,
+      },
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function ensureSupabaseMemberProfile(params: {
@@ -69,37 +78,29 @@ export async function verifySupabaseEmailOtp(params: {
   phone: string;
   name?: string;
 }): Promise<{ ok: boolean; userId?: string; error?: string }> {
-  const client = assertClient();
-  const email = params.email.trim().toLowerCase();
-  const { data, error } = await client.auth.verifyOtp({
-    email,
-    token: params.token.trim(),
-    type: 'email',
-  });
-  if (error || !data.user) {
-    return { ok: false, error: error?.message || 'קוד אימות שגוי או פג תוקף' };
-  }
-
-  // Ensure member row exists with required phone & email
-  const { data: existing } = await client
-    .from('members')
-    .select('id')
-    .eq('id', data.user.id)
-    .maybeSingle();
-
-  if (!existing) {
-    await client.from('members').insert({
-      id: data.user.id,
+  try {
+    const client = assertClient();
+    const email = params.email.trim().toLowerCase();
+    const { data, error } = await client.auth.verifyOtp({
       email,
-      phone: params.phone.trim(),
-      name: params.name?.trim() || email.split('@')[0],
-      role: 'member',
-      status: 'active',
-      joined_via: 'app',
+      token: params.token.trim(),
+      type: 'email',
     });
-  }
+    if (error || !data.user) {
+      return { ok: false, error: error?.message || 'קוד אימות שגוי או פג תוקף' };
+    }
 
-  return { ok: true, userId: data.user.id };
+    await ensureSupabaseMemberProfile({
+      userId: data.user.id,
+      email,
+      phone: params.phone,
+      name: params.name,
+    });
+
+    return { ok: true, userId: data.user.id };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function signOutSupabase(): Promise<void> {
