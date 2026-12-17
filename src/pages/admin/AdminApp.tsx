@@ -101,9 +101,16 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
       <header className="wt-header">
         <div className="wt-header-top">
           <div>
-            <h1 className="wt-h1">
-              {isAdmin ? `ניהול · ${state.settings.clubName}` : `מאמן · ${state.settings.clubName}`}
-            </h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <img
+                src="/icons/wetrail-logo.png"
+                alt={state.settings.clubName}
+                style={{ height: 36, width: 'auto', display: 'block' }}
+              />
+              <span className="wt-chip wt-chip--coral" style={{ fontSize: 12 }}>
+                {isAdmin ? 'ניהול' : 'מאמן'}
+              </span>
+            </div>
             <div className="wt-header-sub">
               מחובר/ת כ-{currentUser.name}
               {isAdmin ? ' · שליטה מלאה ופרסום בנגיעה אחת' : ' · אימונים ונוכחות בלבד'}

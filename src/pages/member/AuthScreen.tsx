@@ -178,9 +178,12 @@ export const AuthScreen: React.FC = () => {
 
   return (
     <div className="wt-auth-screen">
-      <div style={{ marginTop: 32 }}>
-        <div className="wt-auth-logo">{state.settings.clubName}</div>
-        <div className="wt-auth-tagline">{state.settings.clubTagline}</div>
+      <div style={{ marginTop: 24 }}>
+        <img
+          src="/icons/wetrail-logo.png"
+          alt={`${state.settings.clubName} · ${state.settings.clubTagline}`}
+          style={{ height: 64, width: 'auto', maxWidth: '100%', display: 'block' }}
+        />
       </div>
 
       <div style={{ marginTop: 36 }}>

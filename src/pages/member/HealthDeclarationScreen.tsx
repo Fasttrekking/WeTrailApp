@@ -37,7 +37,12 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
 
   return (
     <div className="wt-auth-screen">
-      <div style={{ marginTop: 12 }}>
+      <div style={{ marginTop: 8 }}>
+        <img
+          src="/icons/wetrail-logo.png"
+          alt="WeTrail"
+          style={{ height: 40, width: 'auto', display: 'block', marginBottom: 14 }}
+        />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <HeartPulse size={26} color="#E4705A" />
           <h1 className="wt-h1" style={{ fontSize: 26 }}>

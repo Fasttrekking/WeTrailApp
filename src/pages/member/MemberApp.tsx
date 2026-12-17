@@ -110,7 +110,11 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
         <div className="wt-header-top">
           <div className="wt-brand">
             <div>
-              <h1 className="wt-h1">{state.settings.clubName}</h1>
+              <img
+                src="/icons/wetrail-logo.png"
+                alt={state.settings.clubName}
+                style={{ height: 38, width: 'auto', display: 'block' }}
+              />
               <div className="wt-header-sub">
                 שלום {currentUser.name}
                 {activePlan
