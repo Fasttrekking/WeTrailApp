@@ -9,7 +9,7 @@ import {
 } from '../../services/wetrailEngine';
 import type { Member, MemberRole } from '../../types/wetrail';
 
-type MemberFilter = 'all' | 'active' | 'expired' | 'health_flag';
+type MemberFilter = 'members' | 'active' | 'expired' | 'health_flag' | 'staff';
 
 export const MembersTab: React.FC = () => {
   const {
@@ -20,10 +20,11 @@ export const MembersTab: React.FC = () => {
   } = useWeTrail();
 
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<MemberFilter>('all');
+  const [filter, setFilter] = useState<MemberFilter>('members');
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
   // Edit form inside Member Card
+  const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editRole, setEditRole] = useState<MemberRole>('member');
@@ -31,7 +32,8 @@ export const MembersTab: React.FC = () => {
 
   const openMemberCard = (m: Member) => {
     setSelectedMemberId(m.id);
-    setEditPhone(m.phone);
+    setEditName(m.name);
+    setEditPhone(m.phone.startsWith('pending-') ? '' : m.phone);
     setEditEmail(m.email);
     setEditRole(m.role);
     logHealthDeclarationView(m.id);
@@ -55,7 +57,9 @@ export const MembersTab: React.FC = () => {
       hasShishi;
     const hd = getMemberHealthDeclaration(state, m.id);
 
-    if (filter === 'active') return Boolean(isActive);
+    if (filter === 'staff') return m.role !== 'member';
+    if (filter === 'members') return m.role === 'member';
+    if (filter === 'active') return m.role === 'member' && Boolean(isActive);
     if (filter === 'expired') return m.role === 'member' && !isActive;
     if (filter === 'health_flag') return Boolean(hd?.hasFlags);
     return true;
@@ -95,10 +99,11 @@ export const MembersTab: React.FC = () => {
 
       <div className="wt-pills">
         {[
-          { id: 'all' as const, label: 'הכול' },
+          { id: 'members' as const, label: 'מתאמנים' },
           { id: 'active' as const, label: 'פעילים / זכאים' },
           { id: 'expired' as const, label: 'ללא מנוי / פג תוקף' },
           { id: 'health_flag' as const, label: 'דגל בריאות' },
+          { id: 'staff' as const, label: 'צוות ומנהלים' },
         ].map((f) => (
           <button
             key={f.id}
@@ -110,6 +115,16 @@ export const MembersTab: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {filtered.length === 0 ? (
+        <div className="wt-card">
+          <div className="wt-meta" style={{ margin: 0 }}>
+            {filter === 'members'
+              ? 'אין עדיין מתאמנים ברשימה (מנהלים ומאמנים מופיעים תחת "צוות ומנהלים").'
+              : 'לא נמצאו רשומות בסינון זה.'}
+          </div>
+        </div>
+      ) : null}
 
       <div className="wt-admin-cols">
         {filtered.map((m) => {
@@ -154,10 +169,19 @@ export const MembersTab: React.FC = () => {
                 )}
               </div>
               <div className="wt-meta">
-                {m.email} · <span dir="ltr">{m.phone}</span>
+                {m.email} ·{' '}
+                <span dir="ltr">
+                  {m.phone && !m.phone.startsWith('pending-') ? m.phone : 'טלפון טרם הוזן'}
+                </span>
               </div>
               <div className="wt-meta">
-                {plan ? `${plan.name}${subscription?.nextChargeDate ? ` · חידוש ${subscription.nextChargeDate}` : ''}` : 'ללא מנוי חודשי'}
+                {m.role === 'admin'
+                  ? 'צוות המועדון · מנהל מערכת'
+                  : m.role === 'trainer'
+                    ? 'צוות המועדון · מאמן'
+                    : plan
+                      ? `${plan.name}${subscription?.nextChargeDate ? ` · חידוש ${subscription.nextChargeDate}` : ''}`
+                      : 'ללא מנוי חודשי'}
               </div>
             </div>
           );
@@ -223,72 +247,84 @@ export const MembersTab: React.FC = () => {
               )}
             </div>
 
-            {/* Subscription & Gift Granting */}
-            <div className="wt-card">
-              <div className="wt-title" style={{ fontSize: 15 }}>
-                מנוי ומתנות פעילות
-              </div>
-              <div className="wt-meta">
-                מנוי: <strong>{selectedSub.plan?.name ?? 'אין'}</strong> (
-                {selectedSub.subscription?.status ?? 'ללא'})
-              </div>
-              {selectedGifts.map((g) => (
-                <div key={g.id} className="wt-meta">
-                  🎁 {g.label} — <strong>נותרו {g.remainingCount}/{g.totalCount}</strong>
+            {/* Subscription & Gift Granting (for members only — staff don't need subscriptions) */}
+            {selectedMember.role === 'member' ? (
+              <div className="wt-card">
+                <div className="wt-title" style={{ fontSize: 15 }}>
+                  מנוי ומתנות פעילות
                 </div>
-              ))}
+                <div className="wt-meta">
+                  מנוי: <strong>{selectedSub.plan?.name ?? 'אין'}</strong> (
+                  {selectedSub.subscription?.status ?? 'ללא'})
+                </div>
+                {selectedGifts.map((g) => (
+                  <div key={g.id} className="wt-meta">
+                    🎁 {g.label} — <strong>נותרו {g.remainingCount}/{g.totalCount}</strong>
+                  </div>
+                ))}
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-                <button
-                  type="button"
-                  className="wt-btn wt-btn--sm"
-                  onClick={() =>
-                    grantMemberGift({
-                      memberId: selectedMember.id,
-                      sourceType: 'admin_trial_gift',
-                      label: 'אימון ניסיון במתנה (מנהלת)',
-                      count: 1,
-                      validDays: 30,
-                    })
-                  }
-                >
-                  <Gift size={14} />
-                  הענקת אימון ניסיון במתנה (גלוי למנהלת בלבד)
-                </button>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    className="wt-input"
-                    style={{ width: 64, minHeight: 38, padding: '4px 8px' }}
-                    value={giftCount}
-                    onChange={(e) => setGiftCount(e.target.value)}
-                  />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                   <button
                     type="button"
-                    className="wt-btn wt-btn--outline wt-btn--sm"
+                    className="wt-btn wt-btn--sm"
                     onClick={() =>
                       grantMemberGift({
                         memberId: selectedMember.id,
-                        sourceType: 'premium_event',
-                        label: `${Number(giftCount) || 5} מתנות שישיטרייל (הענקת מנהלת)`,
-                        count: Math.max(1, Number(giftCount) || 5),
-                        validDays: 90,
+                        sourceType: 'admin_trial_gift',
+                        label: 'אימון ניסיון במתנה (מנהלת)',
+                        count: 1,
+                        validDays: 30,
                       })
                     }
                   >
-                    הענק מתנות שישיטרייל
+                    <Gift size={14} />
+                    הענקת אימון ניסיון במתנה (גלוי למנהלת בלבד)
                   </button>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="wt-input"
+                      style={{ width: 64, minHeight: 38, padding: '4px 8px' }}
+                      value={giftCount}
+                      onChange={(e) => setGiftCount(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="wt-btn wt-btn--outline wt-btn--sm"
+                      onClick={() =>
+                        grantMemberGift({
+                          memberId: selectedMember.id,
+                          sourceType: 'premium_event',
+                          label: `${Number(giftCount) || 5} מתנות שישיטרייל (הענקת מנהלת)`,
+                          count: Math.max(1, Number(giftCount) || 5),
+                          validDays: 90,
+                        })
+                      }
+                    >
+                      הענק מתנות שישיטרייל
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : null}
 
-            {/* Edit Email / Phone / Role (Audit Logged) */}
+            {/* Edit Name / Email / Phone / Role (Audit Logged) */}
             <div className="wt-card">
               <div className="wt-title" style={{ fontSize: 15 }}>
-                עריכת פרטים, שינוי טלפון ותפקיד
+                עריכת שם תצוגה, פרטים ותפקיד
               </div>
+              <label className="wt-label" htmlFor="ed-name">
+                שם תצוגה (שם מלא)
+              </label>
+              <input
+                id="ed-name"
+                className="wt-input"
+                placeholder="למשל: עטי פריש"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
               <label className="wt-label" htmlFor="ed-mail">
                 כתובת מייל
               </label>
@@ -306,6 +342,7 @@ export const MembersTab: React.FC = () => {
                 id="ed-phone"
                 className="wt-input"
                 dir="ltr"
+                placeholder="052-0000000"
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
               />
@@ -329,8 +366,9 @@ export const MembersTab: React.FC = () => {
                 style={{ marginTop: 14 }}
                 onClick={() => {
                   updateMemberAdmin(selectedMember.id, {
+                    name: editName.trim() || selectedMember.name,
                     email: editEmail.trim().toLowerCase(),
-                    phone: editPhone.trim(),
+                    phone: editPhone.trim() || selectedMember.phone,
                     role: editRole,
                   });
                   setSelectedMemberId(null);

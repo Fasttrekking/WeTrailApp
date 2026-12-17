@@ -54,9 +54,24 @@ export async function ensureSupabaseMemberProfile(params: {
   const client = assertClient();
   const { data: existing } = await client
     .from('members')
-    .select('id')
+    .select('id, phone, name')
     .eq('id', params.userId)
     .maybeSingle();
+
+  if (existing) {
+    // If earlier login left a pending phone or email-derived name, fill them in automatically!
+    const updates: Record<string, string> = {};
+    if (params.phone?.trim() && (!existing.phone || existing.phone.startsWith('pending-'))) {
+      updates.phone = params.phone.trim();
+    }
+    if (params.name?.trim() && (!existing.name || existing.name === params.email.split('@')[0])) {
+      updates.name = params.name.trim();
+    }
+    if (Object.keys(updates).length > 0) {
+      await client.from('members').update(updates).eq('id', params.userId);
+    }
+    return;
+  }
 
   if (!existing) {
     const cleanEmail = params.email.trim().toLowerCase();

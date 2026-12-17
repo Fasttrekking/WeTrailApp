@@ -847,6 +847,14 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }),
       };
     });
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase.from('classes').update({ status: 'cancelled' }).eq('id', classId);
+      void supabase
+        .from('bookings')
+        .update({ status: 'cancelled_by_club', cancelled_at: new Date().toISOString() })
+        .eq('class_id', classId)
+        .eq('status', 'booked');
+    }
     showToast(`האימון בוטל. ${affected.length} נרשמים זוכו במכסה/מתנה ונשלחה להם הודעה.`);
   };
 
@@ -865,6 +873,16 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
           : b
       ),
     }));
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('bookings')
+        .update({
+          status: attended ? 'attended' : 'booked',
+          checked_in_at: attended ? new Date().toISOString() : null,
+          checked_in_by: attended ? currentUser.id : null,
+        })
+        .eq('id', bookingId);
+    }
   };
 
   const addWalkInAttendee: WeTrailContextValue['addWalkInAttendee'] = ({
@@ -950,7 +968,32 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...prev.auditLog,
       ],
     }));
-    showToast('פרטי המתאמן עודכנו ונרשמו ביומן');
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('members')
+        .update({
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.email !== undefined ? { email: patch.email } : {}),
+          ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+          ...(patch.role !== undefined ? { role: patch.role } : {}),
+          ...(patch.status !== undefined ? { status: patch.status } : {}),
+          ...(patch.emergencyContactName !== undefined
+            ? { emergency_contact_name: patch.emergencyContactName }
+            : {}),
+          ...(patch.emergencyContactPhone !== undefined
+            ? { emergency_contact_phone: patch.emergencyContactPhone }
+            : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', memberId);
+      void supabase.from('audit_log').insert({
+        actor_id: currentUser.id,
+        action: `עדכון כרטיס (${Object.keys(patch).join(', ')})`,
+        entity: 'members',
+        entity_id: memberId,
+      });
+    }
+    showToast('פרטי המתאמן עודכנו ונשמרו ביומן');
   };
 
   const grantMemberGift: WeTrailContextValue['grantMemberGift'] = ({
@@ -991,6 +1034,16 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...prev.auditLog,
       ],
     }));
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase.from('gift_entitlements').insert({
+        member_id: memberId,
+        source_type: sourceType,
+        label,
+        total_count: count,
+        remaining_count: count,
+        valid_until: validUntil,
+      });
+    }
     showToast(`הוענקו ${count} מתנות בהצלחה!`);
   };
 
@@ -1020,6 +1073,12 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         t.id === taskId ? { ...t, status: 'done', completedAt: new Date().toISOString() } : t
       ),
     }));
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('admin_tasks')
+        .update({ status: 'done', completed_at: new Date().toISOString() })
+        .eq('id', taskId);
+    }
     showToast('המשימה סומנה כבוצעה');
   };
 
@@ -1030,10 +1089,29 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         a.id === automationId ? { ...a, active: !a.active } : a
       ),
     }));
+    const target = state.automations.find((a) => a.id === automationId);
+    if (API_MODE === 'supabase' && supabase && target) {
+      void supabase.from('automations').update({ active: !target.active }).eq('id', automationId);
+    }
   };
 
   const updateSettings = (patch: Partial<WeTrailState['settings']>) => {
     setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('settings')
+        .update({
+          ...(patch.clubName !== undefined ? { club_name: patch.clubName } : {}),
+          ...(patch.cancelCutoffHours !== undefined
+            ? { cancel_cutoff_hours: patch.cancelCutoffHours }
+            : {}),
+          ...(patch.showAttendeeNames !== undefined
+            ? { show_attendee_names: patch.showAttendeeNames }
+            : {}),
+          ...(patch.websiteUrl !== undefined ? { website_url: patch.websiteUrl } : {}),
+        })
+        .eq('id', 1);
+    }
     showToast('הגדרות המועדון נשמרו');
   };
 
@@ -1044,6 +1122,12 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         p.id === planId ? { ...p, upayPaymentUrl, upayProductCode } : p
       ),
     }));
+    if (API_MODE === 'supabase' && supabase) {
+      void supabase
+        .from('plans')
+        .update({ upay_payment_url: upayPaymentUrl, upay_product_code: upayProductCode })
+        .eq('id', planId);
+    }
     showToast('מיפוי דף ה-UPay עודכן');
   };
 
