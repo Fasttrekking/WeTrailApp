@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -7,10 +7,13 @@ import {
   ClipboardCheck,
   Copy,
   CreditCard,
+  Download,
   Globe,
   ListTodo,
   LogOut,
+  MapPin,
   MessageCircle,
+  Navigation,
   Plus,
   Smartphone,
   Trash2,
@@ -19,6 +22,7 @@ import {
 import { useWeTrail } from '../../context/WeTrailContext';
 import type { ClassSession } from '../../types/wetrail';
 import {
+  downloadGpxFile,
   formatDateFull,
   formatTime,
   generateWhatsAppPost,
@@ -29,7 +33,15 @@ import { AttendanceTab } from './AttendanceTab';
 import { MembersTab } from './MembersTab';
 import { ReportsTab } from './ReportsTab';
 
-type AdminTab = 'classes' | 'attendance' | 'payments' | 'members' | 'tasks' | 'reports' | 'settings';
+type AdminTab =
+  | 'classes'
+  | 'coach_classes'
+  | 'attendance'
+  | 'payments'
+  | 'members'
+  | 'tasks'
+  | 'reports'
+  | 'settings';
 
 interface Props {
   onSwitchToMember: () => void;
@@ -55,6 +67,14 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
   const [websiteUrl, setWebsiteUrl] = useState(state.settings.websiteUrl);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab !== 'attendance' && activeTab !== 'coach_classes') {
+      setActiveTab('attendance');
+    } else if (isAdmin && activeTab === 'coach_classes') {
+      setActiveTab('classes');
+    }
+  }, [isAdmin, activeTab]);
 
   if (!currentUser) return null;
 
@@ -155,9 +175,22 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </button>
             </>
           ) : (
-            <button type="button" className="wt-tab active">
-              נוכחות באימונים שלי
-            </button>
+            <>
+              <button
+                type="button"
+                className={`wt-tab ${activeTab === 'attendance' ? 'active' : ''}`}
+                onClick={() => setActiveTab('attendance')}
+              >
+                נוכחות באימונים שלי
+              </button>
+              <button
+                type="button"
+                className={`wt-tab ${activeTab === 'coach_classes' ? 'active' : ''}`}
+                onClick={() => setActiveTab('coach_classes')}
+              >
+                האימונים שלי
+              </button>
+            </>
           )}
         </nav>
       </header>
@@ -276,6 +309,74 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   );
                 })}
             </div>
+          </>
+        ) : null}
+
+        {/* COACH TAB: MY ASSIGNED CLASSES (Read-only schedule + Waze/GPX + open Attendance) */}
+        {!isAdmin && activeTab === 'coach_classes' ? (
+          <>
+            <div className="wt-sec">
+              <span>האימונים שאני מאמן/ת</span>
+              <span className="wt-chip wt-chip--info">צפייה בלבד · ללא עריכת לוח</span>
+            </div>
+            {state.classes
+              .filter((c) => c.trainerId === currentUser.id && c.status === 'scheduled')
+              .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+              .map((cls) => {
+                const booked = state.bookings.filter(
+                  (b) => b.classId === cls.id && (b.status === 'booked' || b.status === 'attended')
+                ).length;
+                return (
+                  <div key={cls.id} className="wt-card">
+                    <div className="wt-row wt-row--baseline">
+                      <span className="wt-title">{cls.title}</span>
+                      <span className="wt-time" style={{ fontSize: 20 }}>
+                        {formatTime(cls.startsAt)}
+                      </span>
+                    </div>
+                    <div className="wt-meta">
+                      {formatDateFull(cls.startsAt)} · רשומים {booked}/{cls.capacity}
+                    </div>
+                    {cls.meetingPoint ? (
+                      <div className="wt-meta">
+                        <MapPin size={12} style={{ verticalAlign: 'middle' }} /> {cls.meetingPoint}
+                      </div>
+                    ) : null}
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn--sm"
+                        onClick={() => setActiveTab('attendance')}
+                      >
+                        <ClipboardCheck size={14} /> פתח רשימת נוכחות
+                      </button>
+                      {cls.wazeUrl ? (
+                        <a
+                          href={cls.wazeUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="wt-btn wt-btn--outline wt-btn--sm"
+                        >
+                          <Navigation size={14} /> Waze
+                        </a>
+                      ) : null}
+                      {cls.gpxFiles.map((gpx) => (
+                        <button
+                          key={gpx.id}
+                          type="button"
+                          className="wt-btn wt-btn--outline wt-btn--sm"
+                          onClick={() => {
+                            downloadGpxFile(gpx);
+                            showToast(`ירד קובץ ${gpx.name}`);
+                          }}
+                        >
+                          <Download size={14} /> {gpx.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
           </>
         ) : null}
 

@@ -46,9 +46,10 @@ const WeTrailRouter: React.FC = () => {
           onSkip={() => setDismissedFirstHealth(true)}
         />
       ) : (currentUser.role === 'admin' || currentUser.role === 'trainer') && viewMode === 'admin' ? (
-        <AdminApp onSwitchToMember={() => setViewMode('member')} />
+        <AdminApp key={currentUser.id} onSwitchToMember={() => setViewMode('member')} />
       ) : (
         <MemberApp
+          key={currentUser.id}
           onSwitchToAdmin={
             currentUser.role !== 'member' ? () => setViewMode('admin') : undefined
           }
