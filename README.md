@@ -1,0 +1,3 @@
+# WeTrailApp
+
+אפליקציית **WEtrail** (`WeTrailApp`).
