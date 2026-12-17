@@ -302,6 +302,14 @@ export const AuthScreen: React.FC = () => {
             type="button"
             className="wt-icon-btn"
             style={{ fontSize: 11, minHeight: 30 }}
+            onClick={() => fillDemoUser('yael@wetrail.co.il', '054-5552003')}
+          >
+            יעל בר (מאמנת)
+          </button>
+          <button
+            type="button"
+            className="wt-icon-btn"
+            style={{ fontSize: 11, minHeight: 30 }}
             onClick={() => fillDemoUser('etty@wetrail.co.il', '052-5551001')}
           >
             עטי (מנהלת)

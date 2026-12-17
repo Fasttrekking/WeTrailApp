@@ -8,19 +8,46 @@ export const DemoRoleBar: React.FC = () => {
 
   if (API_MODE !== 'mock') return null;
 
+  const quickButtons = [
+    { id: 'm-admin-etty', label: '👑 מנהלת (עטי)' },
+    { id: 'm-trainer-yael', label: '🏃 מאמן (יעל בר)' },
+    { id: 'm-noa', label: '👤 מתאמן (נועה)' },
+    { id: 'm-oren', label: '🔒 נעול (אורן)' },
+  ];
+
   return (
     <div className="wt-demo-bar" role="region" aria-label="סרגל בדיקה והדגמה">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ color: '#E4705A', fontWeight: 800 }}>מצב דמו</span>
-        <label htmlFor="demo-user-select" style={{ fontSize: 12 }}>
-          תצוגה כ:
-        </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ color: '#E4705A', fontWeight: 800, marginLeft: 4 }}>מצב דמו:</span>
+        {quickButtons.map((btn) => {
+          const isActive = currentUser?.id === btn.id;
+          return (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => switchDemoUser(btn.id)}
+              style={{
+                background: isActive ? '#E4705A' : 'rgba(255,255,255,0.12)',
+                color: isActive ? '#110840' : '#fff',
+                border: isActive ? '1px solid #E4705A' : '1px solid rgba(255,255,255,0.2)',
+                borderRadius: 999,
+                padding: '4px 10px',
+                fontSize: 12,
+                fontWeight: 800,
+              }}
+            >
+              {btn.label}
+            </button>
+          );
+        })}
+
         <select
           id="demo-user-select"
+          aria-label="בחירת משתמש דמו נוסף"
           value={currentUser?.id ?? '__logout__'}
           onChange={(e) => switchDemoUser(e.target.value)}
         >
-          <option value="__logout__">🔒 מסך כניסה (Email OTP + טלפון)</option>
+          <option value="__logout__">🔒 מסך כניסה (OTP)</option>
           <optgroup label="ניהול ומאמנים">
             {state.members
               .filter((m) => m.role !== 'member')
@@ -30,7 +57,7 @@ export const DemoRoleBar: React.FC = () => {
                 </option>
               ))}
           </optgroup>
-          <optgroup label="מתאמנים (בדיקת זכאויות ונעילה)">
+          <optgroup label="מתאמנים">
             {state.members
               .filter((m) => m.role === 'member')
               .map((m) => (
