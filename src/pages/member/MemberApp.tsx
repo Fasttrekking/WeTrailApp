@@ -108,40 +108,40 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
       {/* Dark Header (Screens 16-18) */}
       <header className="wt-header">
         <div className="wt-header-top">
-          <div className="wt-brand">
-            <div>
-              <img
-                src="/icons/wetrail-logo.png"
-                alt={state.settings.clubName}
-                style={{ height: 38, width: 'auto', display: 'block' }}
-              />
-              <div className="wt-header-sub">
-                שלום {currentUser.name}
-                {activePlan
-                  ? ` · ${activePlan.name}`
-                  : shishiTotal > 0
-                    ? ` · ${shishiTotal} מתנות שישיטרייל`
-                    : ' · ללא מנוי מאושר'}
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="wt-header-actions">
+              {currentUser.role !== 'member' && onSwitchToAdmin ? (
+                <button type="button" className="wt-icon-btn" onClick={onSwitchToAdmin}>
+                  <Shield size={14} />
+                  {currentUser.role === 'admin' ? 'ניהול' : 'מאמן'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="wt-icon-btn"
+                onClick={logout}
+                title="התנתקות"
+                aria-label="התנתקות"
+              >
+                <LogOut size={14} />
+              </button>
+            </div>
+            <div className="wt-header-sub">
+              שלום {currentUser.name}
+              {activePlan
+                ? ` · ${activePlan.name}`
+                : shishiTotal > 0
+                  ? ` · ${shishiTotal} מתנות שישיטרייל`
+                  : ' · ללא מנוי מאושר'}
             </div>
           </div>
 
-          <div className="wt-header-actions">
-            {currentUser.role !== 'member' && onSwitchToAdmin ? (
-              <button type="button" className="wt-icon-btn" onClick={onSwitchToAdmin}>
-                <Shield size={14} />
-                {currentUser.role === 'admin' ? 'ניהול' : 'מאמן'}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="wt-icon-btn"
-              onClick={logout}
-              title="התנתקות"
-              aria-label="התנתקות"
-            >
-              <LogOut size={14} />
-            </button>
+          <div className="wt-brand" style={{ direction: 'ltr' }}>
+            <img
+              src="/icons/wetrail-logo.png"
+              alt={state.settings.clubName}
+              style={{ height: 40, width: 'auto', display: 'block' }}
+            />
           </div>
         </div>
 

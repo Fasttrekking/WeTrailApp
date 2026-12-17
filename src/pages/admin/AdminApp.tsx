@@ -100,16 +100,18 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
     <div className="wt-shell wt-shell--admin">
       <header className="wt-header">
         <div className="wt-header-top">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <img
-                src="/icons/wetrail-logo.png"
-                alt={state.settings.clubName}
-                style={{ height: 36, width: 'auto', display: 'block' }}
-              />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="wt-chip wt-chip--coral" style={{ fontSize: 12 }}>
                 {isAdmin ? 'ניהול' : 'מאמן'}
               </span>
+              <button type="button" className="wt-icon-btn" onClick={onSwitchToMember}>
+                <Smartphone size={14} />
+                תצוגת מתאמן
+              </button>
+              <button type="button" className="wt-icon-btn" onClick={logout} title="התנתקות">
+                <LogOut size={14} />
+              </button>
             </div>
             <div className="wt-header-sub">
               מחובר/ת כ-{currentUser.name}
@@ -117,14 +119,12 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
             </div>
           </div>
 
-          <div className="wt-header-actions">
-            <button type="button" className="wt-icon-btn" onClick={onSwitchToMember}>
-              <Smartphone size={14} />
-              תצוגת מתאמן
-            </button>
-            <button type="button" className="wt-icon-btn" onClick={logout} title="התנתקות">
-              <LogOut size={14} />
-            </button>
+          <div className="wt-brand" style={{ direction: 'ltr' }}>
+            <img
+              src="/icons/wetrail-logo.png"
+              alt={state.settings.clubName}
+              style={{ height: 40, width: 'auto', display: 'block' }}
+            />
           </div>
         </div>
 
