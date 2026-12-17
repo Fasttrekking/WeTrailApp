@@ -10,8 +10,8 @@ export const AuthScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [otpCode, setOtpCode] = useState('');
+  const otpInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,37 +23,12 @@ export const AuthScreen: React.FC = () => {
         setError(res.error || 'שגיאה בשליחת הקוד');
         return;
       }
-      setDigits(['', '', '', '', '', '']);
-      window.setTimeout(() => inputRefs.current[0]?.focus(), 80);
+      setOtpCode('');
+      window.setTimeout(() => otpInputRef.current?.focus(), 80);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'שגיאה לא צפויה בשליחת האימות');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleDigitChange = (idx: number, raw: string) => {
-    const val = raw.replace(/\D/g, '');
-    if (val.length > 1) {
-      const next = [...digits];
-      for (let i = 0; i < 6 && i < val.length; i++) {
-        next[i] = val[i];
-      }
-      setDigits(next);
-      inputRefs.current[Math.min(5, val.length)]?.focus();
-      return;
-    }
-    const next = [...digits];
-    next[idx] = val;
-    setDigits(next);
-    if (val && idx < 5) {
-      inputRefs.current[idx + 1]?.focus();
-    }
-  };
-
-  const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !digits[idx] && idx > 0) {
-      inputRefs.current[idx - 1]?.focus();
     }
   };
 
@@ -62,7 +37,7 @@ export const AuthScreen: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await verifyEmailOtp(digits.join(''));
+      const res = await verifyEmailOtp(otpCode.replace(/\D/g, ''));
       if (!res.ok) setError(res.error || 'קוד שגוי');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'שגיאה באימות הקוד');
@@ -100,40 +75,34 @@ export const AuthScreen: React.FC = () => {
           חזרה לשינוי פרטים
         </button>
 
-        <div style={{ marginTop: 48 }}>
-          <h1 className="wt-h1" style={{ fontSize: 28 }}>
-            בדקו את המייל שלכם
+        <div style={{ marginTop: 36 }}>
+          <h1 className="wt-h1" style={{ fontSize: 26 }}>
+            הזינו את קוד האימות
           </h1>
           <p style={{ color: '#CFCBEA', fontSize: 14, marginTop: 8, lineHeight: 1.55 }}>
-            שלחנו אימות למייל <strong>{pendingOtp.email}</strong>
+            שלחנו קוד אימות למייל <strong>{pendingOtp.email}</strong>
             <br />
             {API_MODE === 'supabase'
-              ? 'לחצו על הקישור "Sign in" במייל לכניסה אוטומטית (או הזינו קוד 6 ספרות אם מופיע במייל).'
+              ? 'הדביקו או הקלידו את הקוד מהמייל (6 או 8 ספרות), או לחצו על קישור הכניסה במייל.'
               : 'הזינו את הקוד בן 6 הספרות שקיבלתם.'}
             <br />
             טלפון מאומת: <strong dir="ltr">{pendingOtp.phone}</strong>
           </p>
         </div>
 
-        <form onSubmit={handleVerify} style={{ marginTop: 12 }}>
-          <div className="wt-otp-grid">
-            {digits.map((d, i) => (
-              <input
-                key={i}
-                ref={(el) => {
-                  inputRefs.current[i] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                aria-label={`ספרה ${i + 1}`}
-                className="wt-otp-box"
-                value={d}
-                onChange={(e) => handleDigitChange(i, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(i, e)}
-              />
-            ))}
-          </div>
+        <form onSubmit={handleVerify} style={{ marginTop: 8 }}>
+          <input
+            ref={otpInputRef}
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={10}
+            aria-label="קוד אימות"
+            className="wt-otp-single"
+            placeholder="הקלידו קוד"
+            value={otpCode}
+            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
+          />
 
           {API_MODE === 'mock' ? (
             <div
@@ -152,7 +121,7 @@ export const AuthScreen: React.FC = () => {
               <span>קוד דמו לבדיקה מהירה: <strong>482710</strong></span>
               <button
                 type="button"
-                onClick={() => setDigits(['4', '8', '2', '7', '1', '0'])}
+                onClick={() => setOtpCode('482710')}
                 style={{
                   background: '#E4705A',
                   color: '#110840',

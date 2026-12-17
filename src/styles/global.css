@@ -592,27 +592,31 @@ a {
   color: var(--wt-text-on-dark-muted);
 }
 
-.wt-otp-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
-  direction: ltr;
+.wt-otp-single {
+  width: 100%;
+  height: 60px;
   margin-top: 18px;
-}
-
-.wt-otp-box {
-  height: 56px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.09);
   color: #fff;
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 800;
+  letter-spacing: 6px;
   text-align: center;
+  direction: ltr;
   outline: none;
+  padding: 0 12px;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.wt-otp-box:focus {
+.wt-otp-single::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+  letter-spacing: 4px;
+  font-size: 20px;
+}
+
+.wt-otp-single:focus {
   border-color: var(--wt-coral);
   background: rgba(228, 112, 90, 0.16);
 }
