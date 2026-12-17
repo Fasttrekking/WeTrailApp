@@ -18,7 +18,7 @@ import {
 } from '../services/wetrailEngine';
 import { getEndOfCurrentCalendarMonth, normalizePhone } from '../utils/formatters';
 
-const STORAGE_KEY = 'wetrail_app_state_v2';
+const STORAGE_KEY = 'wetrail_app_state_v2_1';
 const SESSION_KEY = 'wetrail_session_v2';
 
 interface SessionInfo {
@@ -307,6 +307,13 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { ok: false, message: 'האימון אינו זמין להרשמה' };
     }
 
+    if (cls.trainerId === currentUser.id) {
+      return {
+        ok: false,
+        message: 'את/ה המאמן/ת המוביל/ה של אימון זה (כבר נספר עבורך בדוח עבודה)',
+      };
+    }
+
     if (currentUser.role === 'member' && !isHealthDeclarationValid(state, currentUser.id)) {
       return { ok: false, message: 'יש למלא או לחדש הצהרת בריאות בתוקף לפני הרשמה' };
     }
@@ -336,7 +343,9 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { ok: false, message: 'אירוע פרימיום דורש תשלום ואישור UPay לפני ההרשמה' };
     }
 
-    if (cls.kind === 'shishitrail' && shishiGifts.length > 0 && !subscription) {
+    if (currentUser.role !== 'member') {
+      entryType = 'staff_as_member';
+    } else if (cls.kind === 'shishitrail' && shishiGifts.length > 0 && !subscription) {
       entryType = 'shishitrail_gift';
       giftEntitlementId = shishiGifts[0].id;
     } else if (subscription && plan) {
@@ -370,7 +379,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       entryType = 'trial_gift';
       giftEntitlementId = trialGifts[0].id;
     } else if (currentUser.role !== 'member') {
-      entryType = 'subscription';
+      entryType = 'staff_as_member';
     } else {
       return { ok: false, message: 'אין מנוי או מתנת שישיטרייל מאושרים ב-UPay' };
     }
@@ -406,9 +415,11 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
 
     const msg =
-      entryType === 'shishitrail_gift'
-        ? 'נרשמת לשישיטרייל! נוצלה מתנה אחת מתוך יתרת המתנות שלך.'
-        : 'ההרשמה אושרה! נתראה בשביל 🏃‍♂️';
+      entryType === 'staff_as_member'
+        ? 'נרשמת לאימון כמתאמן/ת! (השתתפות זו לא תיספר בדוח העבודה של המאמן).'
+        : entryType === 'shishitrail_gift'
+          ? 'נרשמת לשישיטרייל! נוצלה מתנה אחת מתוך יתרת המתנות שלך.'
+          : 'ההרשמה אושרה! נתראה בשביל 🏃‍♂️';
     showToast(msg);
     return { ok: true, message: msg };
   };

@@ -294,6 +294,20 @@ export const ClassDetailModal: React.FC<Props> = ({
             <button type="button" className="wt-btn" disabled>
               אימון זה בוטל על ידי המועדון
             </button>
+          ) : cls.trainerId === currentUser.id ? (
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: 'var(--wt-info-bg)',
+                color: 'var(--wt-info-text)',
+                fontWeight: 800,
+                fontSize: 14,
+              }}
+            >
+              את/ה המאמן/ת המוביל/ה של אימון זה (נספר בדוח עבודה)
+            </div>
           ) : isBooked ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div
@@ -353,9 +367,11 @@ export const ClassDetailModal: React.FC<Props> = ({
             <button type="button" className="wt-btn" disabled={isFull} onClick={handleBook}>
               {isFull
                 ? 'אימון מלא (אין רשימת המתנה)'
-                : cls.kind === 'shishitrail' && shishiTotal > 0
-                  ? `הרשמה לשישיטרייל (יתרת מתנות: ${shishiTotal})`
-                  : 'הרשמה לאימון'}
+                : currentUser.role !== 'member'
+                  ? 'הרשמה לאימון כמתאמן/ת (לא נספר בדוח עבודה)'
+                  : cls.kind === 'shishitrail' && shishiTotal > 0
+                    ? `הרשמה לשישיטרייל (יתרת מתנות: ${shishiTotal})`
+                    : 'הרשמה לאימון'}
             </button>
           )}
         </div>

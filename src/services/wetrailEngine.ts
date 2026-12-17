@@ -236,6 +236,10 @@ export function getAttendeesForViewer(
       badgeText = `כרטיסייה · ${subscription?.punchesRemaining ?? 0} נותרו`;
       badgeTone = 'ok';
       subscriptionSummary = 'כרטיסייה';
+    } else if (b.entryType === 'staff_as_member') {
+      badgeText = 'מאמן כמתאמן';
+      badgeTone = 'info';
+      subscriptionSummary = 'הגיע כמתאמן (לא נספר בדוח עבודה)';
     } else if (b.entryType === 'walk_in') {
       badgeText = 'הגיע ללא הרשמה';
       badgeTone = 'warn';

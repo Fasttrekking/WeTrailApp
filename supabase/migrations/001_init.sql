@@ -201,7 +201,7 @@ create table if not exists public.bookings (
   gift_entitlement_id uuid references public.gift_entitlements(id) on delete set null,
   payment_id uuid references public.payments(id) on delete set null,
   entry_type text not null default 'subscription' check (
-    entry_type in ('subscription', 'punch_card', 'shishitrail_gift', 'single_paid', 'trial_paid', 'trial_gift', 'walk_in')
+    entry_type in ('subscription', 'punch_card', 'shishitrail_gift', 'single_paid', 'trial_paid', 'trial_gift', 'walk_in', 'staff_as_member')
   ),
   status text not null default 'booked' check (
     status in ('pending_payment', 'booked', 'cancelled_in_time', 'cancelled_late', 'cancelled_by_club', 'attended', 'no_show')
@@ -425,6 +425,38 @@ returns table (
     and b.class_id = p_class_id
     and b.status in ('booked', 'attended', 'no_show')
   order by b.booked_at asc;
+$$;
+
+-- Trainer Work Report: counts ONLY classes where the person was the assigned trainer (excludes staff_as_member bookings!)
+create or replace function public.get_trainer_work_report(p_from timestamptz, p_to timestamptz)
+returns table (
+  trainer_id uuid,
+  trainer_name text,
+  coached_classes_count bigint,
+  participated_as_member_count bigint
+) language sql stable security definer as $$
+  select
+    m.id as trainer_id,
+    m.name as trainer_name,
+    (
+      select count(*) from public.classes c
+      where c.trainer_id = m.id
+        and c.status = 'scheduled'
+        and c.starts_at between p_from and p_to
+    ) as coached_classes_count,
+    (
+      select count(*) from public.bookings b
+      join public.classes c on c.id = b.class_id
+      where b.member_id = m.id
+        and b.status in ('booked', 'attended')
+        and c.status = 'scheduled'
+        and coalesce(c.trainer_id, '00000000-0000-0000-0000-000000000000'::uuid) <> m.id
+        and c.starts_at between p_from and p_to
+    ) as participated_as_member_count
+  from public.members m
+  where public.is_admin()
+    and m.role in ('trainer', 'admin')
+  order by m.name asc;
 $$;
 
 -- =========================================================

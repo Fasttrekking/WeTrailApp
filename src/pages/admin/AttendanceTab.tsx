@@ -39,7 +39,7 @@ export const AttendanceTab: React.FC = () => {
 
   const unregisteredMembers = state.members.filter(
     (m) =>
-      m.role === 'member' &&
+      m.id !== activeClass?.trainerId &&
       !attendees.some((a) => a.memberId === m.id)
   );
 
@@ -224,7 +224,7 @@ export const AttendanceTab: React.FC = () => {
                     <option value="">-- בחרי מתאמן --</option>
                     {unregisteredMembers.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name} ({m.phone})
+                        {m.name} ({m.phone}){m.role !== 'member' ? ' · צוות (כמתאמן)' : ''}
                       </option>
                     ))}
                   </select>
@@ -266,6 +266,7 @@ export const AttendanceTab: React.FC = () => {
                 onChange={(e) => setEntryType(e.target.value as EntryType)}
               >
                 <option value="walk_in">הגיע ללא הרשמה (מנוי/כרטיסייה)</option>
+                <option value="staff_as_member">מאמן/צוות שהגיע כמתאמן (לא נספר בדוח עבודה)</option>
                 <option value="trial_paid">אימון ניסיון / חד-פעמי</option>
                 {currentUser.role === 'admin' ? (
                   <option value="trial_gift">אימון ניסיון · מתנה (גלוי למנהלת בלבד)</option>

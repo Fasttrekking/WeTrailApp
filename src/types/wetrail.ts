@@ -20,7 +20,8 @@ export type EntryType =
   | 'single_paid'
   | 'trial_paid'
   | 'trial_gift'
-  | 'walk_in';
+  | 'walk_in'
+  | 'staff_as_member';
 
 export type BookingStatus =
   | 'pending_payment'

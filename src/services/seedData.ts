@@ -486,6 +486,14 @@ export function createInitialSeedState(): WeTrailState {
         status: 'booked',
         bookedAt: dayOffset(-14, 14),
       },
+      {
+        id: 'bk-7',
+        classId: 'cls-shishi-1',
+        memberId: 'm-trainer-yael',
+        entryType: 'staff_as_member',
+        status: 'booked',
+        bookedAt: dayOffset(-1, 11),
+      },
     ],
     payments: [
       {

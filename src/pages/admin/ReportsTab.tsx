@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Filter } from 'lucide-react';
+import { Briefcase, Download, Filter } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { downloadCsv, formatDateShort, formatTime, getClassKindLabel } from '../../utils/formatters';
 
@@ -10,6 +10,7 @@ export const ReportsTab: React.FC = () => {
   const { state, showToast } = useWeTrail();
   const [preset, setPreset] = useState<RangePreset>('all');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [selectedCoachId, setSelectedCoachId] = useState<string>('all');
 
   const dateBounds = useMemo(() => {
     const now = new Date();
@@ -90,6 +91,8 @@ export const ReportsTab: React.FC = () => {
         return 'חד-פעמי / ניסיון בתשלום';
       case 'walk_in':
         return 'הגיע ללא הרשמה';
+      case 'staff_as_member':
+        return 'מאמן כמתאמן (לא בדוח עבודה)';
       default:
         return entryType;
     }
@@ -110,6 +113,68 @@ export const ReportsTab: React.FC = () => {
       ])
     );
     showToast('דוח הנוכחים ירד כקובץ CSV (מוכן לאקסל בעברית)');
+  };
+
+  // Trainer Work Report: counts ONLY classes where coach was the assigned trainer (NEVER as a participant!)
+  const coaches = useMemo(
+    () => state.members.filter((m) => m.role === 'trainer' || m.role === 'admin'),
+    [state.members]
+  );
+
+  const coachWorkRows = useMemo(() => {
+    return state.classes
+      .filter((c) => {
+        if (c.status === 'cancelled') return false;
+        const t = new Date(c.startsAt);
+        if (t < dateBounds.from || t > dateBounds.to) return false;
+        if (selectedCoachId !== 'all' && c.trainerId !== selectedCoachId) return false;
+        return true;
+      })
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  }, [state.classes, dateBounds, selectedCoachId]);
+
+  const coachSummary = useMemo(() => {
+    return coaches
+      .filter((coach) => selectedCoachId === 'all' || coach.id === selectedCoachId)
+      .map((coach) => {
+        const coachedClasses = coachWorkRows.filter((c) => c.trainerId === coach.id);
+        const participatedAsMemberCount = state.bookings.filter((b) => {
+          if (b.memberId !== coach.id) return false;
+          if (b.status !== 'booked' && b.status !== 'attended') return false;
+          const cls = state.classes.find((c) => c.id === b.classId);
+          if (!cls || cls.status === 'cancelled') return false;
+          if (cls.trainerId === coach.id) return false; // already their own coached class
+          const t = new Date(cls.startsAt);
+          return t >= dateBounds.from && t <= dateBounds.to;
+        }).length;
+
+        return {
+          coach,
+          coachedCount: coachedClasses.length,
+          participatedAsMemberCount,
+        };
+      });
+  }, [coaches, coachWorkRows, state.bookings, state.classes, dateBounds, selectedCoachId]);
+
+  const handleExportCoachWork = () => {
+    downloadCsv(
+      'wetrail-coach-work-report.csv',
+      ['שם מאמן', 'אימון / אירוע שאימן', 'סוג אימון', 'תאריך ושעה', 'מספר רשומים/נוכחים'],
+      coachWorkRows.map((cls) => {
+        const coach = state.members.find((m) => m.id === cls.trainerId);
+        const count = state.bookings.filter(
+          (b) => b.classId === cls.id && (b.status === 'booked' || b.status === 'attended')
+        ).length;
+        return [
+          coach?.name ?? cls.trainerName,
+          cls.title,
+          getClassKindLabel(cls.kind),
+          `${formatDateShort(cls.startsAt)} ${formatTime(cls.startsAt)}`,
+          count,
+        ];
+      })
+    );
+    showToast('דוח עבודה למאמנים ירד כקובץ CSV (ללא אימונים שאליהם הגיעו כמתאמנים)');
   };
 
   const handleExportRevenue = () => {
@@ -241,9 +306,72 @@ export const ReportsTab: React.FC = () => {
         ))
       )}
 
+      {/* COACH WORK REPORT (ONLY classes where coach actually coached — excludes coach-as-member!) */}
+      <div className="wt-sec" style={{ marginTop: 14 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Briefcase size={14} color="#E4705A" />
+          דוח עבודה למאמנים (סופר רק אימונים שאימן בפועל · לא סופר הגעה כמתאמן)
+        </span>
+      </div>
+
+      <div className="wt-pills">
+        <button
+          type="button"
+          className={`wt-pill ${selectedCoachId === 'all' ? 'active' : ''}`}
+          onClick={() => setSelectedCoachId('all')}
+        >
+          כל המאמנים
+        </button>
+        {coaches.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={`wt-pill ${selectedCoachId === c.id ? 'active' : ''}`}
+            onClick={() => setSelectedCoachId(c.id)}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="wt-admin-cols">
+        {coachSummary.map(({ coach, coachedCount, participatedAsMemberCount }) => (
+          <div key={coach.id} className="wt-card" style={{ marginBottom: 8 }}>
+            <div className="wt-row">
+              <div>
+                <div className="wt-title" style={{ fontSize: 16 }}>
+                  {coach.name}
+                </div>
+                <div className="wt-meta">
+                  אימן בפועל: <strong>{coachedCount} אימונים</strong> (נספר בדוח עבודה)
+                </div>
+                {participatedAsMemberCount > 0 ? (
+                  <div className="wt-meta" style={{ color: 'var(--wt-info-text)', fontWeight: 600 }}>
+                    הגיע כמתאמן: {participatedAsMemberCount} אימונים (מוחרג מדוח העבודה ✓)
+                  </div>
+                ) : null}
+              </div>
+              <span className="wt-chip wt-chip--coral">{coachedCount} אימונים</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Exports */}
       <div className="wt-sec">הורדת דוחות מלאים (CSV)</div>
       <div className="wt-admin-cols">
+        <div className="wt-card wt-row">
+          <div>
+            <div className="wt-title" style={{ fontSize: 15 }}>
+              דוח עבודה למאמנים (רק אימונים שאימנו)
+            </div>
+            <div className="wt-meta">{coachWorkRows.length} אימונים מאושרים</div>
+          </div>
+          <button type="button" className="wt-btn wt-btn--outline wt-btn--sm" onClick={handleExportCoachWork}>
+            <Download size={14} /> הורדה
+          </button>
+        </div>
+
         <div className="wt-card wt-row">
           <div>
             <div className="wt-title" style={{ fontSize: 15 }}>
