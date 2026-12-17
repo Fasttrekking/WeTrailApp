@@ -272,6 +272,16 @@ create table if not exists public.settings (
 
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 
+create or replace function public.has_valid_health_declaration(p_member_id uuid)
+returns boolean language sql stable security definer as $$
+  select exists (
+    select 1 from public.health_declarations
+    where member_id = p_member_id
+      and confirmed = true
+      and valid_until >= now()
+  );
+$$;
+
 -- =========================================================
 -- 8. ENTITLEMENT CHECK & GATED RPCs (HARD PAYMENT GATE)
 -- =========================================================

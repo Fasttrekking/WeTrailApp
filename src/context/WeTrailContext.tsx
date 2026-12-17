@@ -727,19 +727,40 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     entryType,
   }) => {
     if (!currentUser) return { ok: false, message: 'לא מחובר' };
-    if (!memberId && !guestName?.trim()) {
-      return { ok: false, message: 'נא לבחור מתאמן קיים או להזין שם אורח' };
+    if (!memberId) {
+      return {
+        ok: false,
+        message: '⛔ לא ניתן להוסיף אורח ידנית ללא הצהרת בריאות חתומה. יש לשלוח לו קישור למילוי הצהרה.',
+      };
     }
+
+    const targetMember = state.members.find((m) => m.id === memberId);
+    if (!targetMember) {
+      return { ok: false, message: 'מתאמן לא נמצא במערכת' };
+    }
+
+    // Hard safety & insurance gate: every member MUST have a valid signed Health Declaration!
+    if (targetMember.role === 'member' && !isHealthDeclarationValid(state, targetMember.id)) {
+      return {
+        ok: false,
+        message: `⛔ ל-${targetMember.name} אין הצהרת בריאות בתוקף! לא ניתן לצרף לאימון לפני חידוש ההצהרה.`,
+      };
+    }
+
     // Enforce rule: only admin can tag trial_gift
     const safeEntryType: EntryType =
-      entryType === 'trial_gift' && currentUser.role !== 'admin' ? 'trial_paid' : entryType;
+      entryType === 'trial_gift' && currentUser.role !== 'admin'
+        ? 'trial_paid'
+        : targetMember.role !== 'member'
+          ? 'staff_as_member'
+          : entryType;
 
     const newBooking: Booking = {
       id: `bk-walkin-${Date.now()}`,
       classId,
-      memberId: memberId || undefined,
-      guestName: memberId ? undefined : guestName?.trim(),
-      guestPhone: memberId ? undefined : guestPhone?.trim(),
+      memberId,
+      guestName: undefined,
+      guestPhone: undefined,
       entryType: safeEntryType,
       status: 'attended',
       isWalkIn: true,
@@ -749,7 +770,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
 
     setState((prev) => ({ ...prev, bookings: [...prev.bookings, newBooking] }));
-    showToast('המתאמן נוסף לרשימת הנוכחים בהצלחה!');
+    showToast(`${targetMember.name} נוסף/ה לרשימת הנוכחים (הצהרת בריאות אומתה ✓)`);
     return { ok: true, message: 'נוסף בהצלחה' };
   };
 
