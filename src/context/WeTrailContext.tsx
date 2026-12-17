@@ -19,6 +19,7 @@ import {
 import { getEndOfCurrentCalendarMonth, normalizePhone } from '../utils/formatters';
 import { API_MODE, supabase } from '../services/supabaseClient';
 import {
+  ensureSupabaseMemberProfile,
   fetchLiveState,
   getCurrentSupabaseUserId,
   persistBookingLive,
@@ -28,6 +29,8 @@ import {
   signOutSupabase,
   verifySupabaseEmailOtp,
 } from '../services/supabaseAdapter';
+
+const PENDING_PROFILE_KEY = 'wetrail_pending_profile';
 
 const STORAGE_KEY = 'wetrail_app_state_v2_1';
 const SESSION_KEY = 'wetrail_session_v2';
@@ -158,7 +161,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (API_MODE !== 'supabase' || !supabase) return;
     let active = true;
 
-    const refresh = async (uid: string | null) => {
+    const refresh = async (uid: string | null, email?: string) => {
       if (!active) return;
       if (!uid) {
         setCurrentUserId(null);
@@ -167,10 +170,28 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       setIsLiveSyncing(true);
       try {
+        // If user just returned via Supabase Magic Link, auto-create their member profile with stored phone/name
+        if (email) {
+          let pending: { phone?: string; name?: string } = {};
+          try {
+            const raw = localStorage.getItem(PENDING_PROFILE_KEY);
+            if (raw) pending = JSON.parse(raw);
+          } catch {
+            // ignore
+          }
+          await ensureSupabaseMemberProfile({
+            userId: uid,
+            email,
+            phone: pending.phone,
+            name: pending.name,
+          });
+          localStorage.removeItem(PENDING_PROFILE_KEY);
+        }
         const live = await fetchLiveState(uid);
         if (!active) return;
         setState(live);
         setCurrentUserId(uid);
+        setPendingOtp(null);
       } catch (err) {
         console.error('Supabase sync error:', err);
       } finally {
@@ -178,10 +199,12 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     };
 
-    getCurrentSupabaseUserId().then(refresh);
+    supabase.auth.getSession().then(({ data }) => {
+      refresh(data.session?.user?.id ?? null, data.session?.user?.email ?? undefined);
+    });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      refresh(session?.user?.id ?? null);
+      refresh(session?.user?.id ?? null, session?.user?.email ?? undefined);
     });
 
     return () => {
@@ -237,8 +260,16 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     if (API_MODE === 'supabase') {
+      try {
+        localStorage.setItem(
+          PENDING_PROFILE_KEY,
+          JSON.stringify({ phone: phoneRaw.trim(), name: nameRaw?.trim() })
+        );
+      } catch {
+        // ignore
+      }
       const sent = await sendSupabaseEmailOtp(email);
-      if (!sent.ok) return { ok: false, error: sent.error || 'שגיאה בשליחת קוד למייל' };
+      if (!sent.ok) return { ok: false, error: sent.error || 'שגיאה בשליחת קישור/קוד למייל' };
       setPendingOtp({
         email,
         phone: phoneRaw.trim(),
@@ -246,7 +277,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         code: '',
         isNewUser: false,
       });
-      showToast(`נשלח קוד אימות בן 6 ספרות למייל ${email}`);
+      showToast(`נשלח מייל אימות אל ${email} — לחצי על הקישור במייל או הזיני קוד`);
       return { ok: true };
     }
 

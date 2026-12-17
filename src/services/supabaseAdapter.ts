@@ -24,12 +24,43 @@ function assertClient() {
 
 export async function sendSupabaseEmailOtp(email: string): Promise<{ ok: boolean; error?: string }> {
   const client = assertClient();
+  const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
   const { error } = await client.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: redirectTo,
+    },
   });
   if (error) return { ok: false, error: error.message };
   return { ok: true };
+}
+
+export async function ensureSupabaseMemberProfile(params: {
+  userId: string;
+  email: string;
+  phone?: string;
+  name?: string;
+}): Promise<void> {
+  const client = assertClient();
+  const { data: existing } = await client
+    .from('members')
+    .select('id')
+    .eq('id', params.userId)
+    .maybeSingle();
+
+  if (!existing) {
+    const cleanEmail = params.email.trim().toLowerCase();
+    await client.from('members').insert({
+      id: params.userId,
+      email: cleanEmail,
+      phone: params.phone?.trim() || `pending-${params.userId.slice(0, 8)}`,
+      name: params.name?.trim() || cleanEmail.split('@')[0],
+      role: 'member',
+      status: 'active',
+      joined_via: 'app',
+    });
+  }
 }
 
 export async function verifySupabaseEmailOtp(params: {

@@ -92,10 +92,14 @@ export const AuthScreen: React.FC = () => {
 
         <div style={{ marginTop: 48 }}>
           <h1 className="wt-h1" style={{ fontSize: 28 }}>
-            הזינו את קוד האימות
+            בדקו את המייל שלכם
           </h1>
-          <p style={{ color: '#CFCBEA', fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>
-            שלחנו קוד בן 6 ספרות למייל <strong>{pendingOtp.email}</strong>
+          <p style={{ color: '#CFCBEA', fontSize: 14, marginTop: 8, lineHeight: 1.55 }}>
+            שלחנו אימות למייל <strong>{pendingOtp.email}</strong>
+            <br />
+            {API_MODE === 'supabase'
+              ? 'לחצו על הקישור "Sign in" במייל לכניסה אוטומטית (או הזינו קוד 6 ספרות אם מופיע במייל).'
+              : 'הזינו את הקוד בן 6 הספרות שקיבלתם.'}
             <br />
             טלפון מאומת: <strong dir="ltr">{pendingOtp.phone}</strong>
           </p>
