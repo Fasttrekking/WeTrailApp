@@ -84,14 +84,28 @@ export function generateWhatsAppPost(cls: ClassSession, websiteUrl: string): str
     ? `${formatDateShort(cls.startsAt)} – ${formatDateShort(cls.endsAt)} (אירוע רב-יומי)`
     : `${formatDateFull(cls.startsAt)} · ${formatTime(cls.startsAt)}`;
 
+  const routeSummary =
+    cls.routeGroups && cls.routeGroups.some((rg) => rg.distanceKm || rg.elevationGainM)
+      ? '\n🗺️ מסלולי הקבוצות:\n' +
+        cls.routeGroups
+          .filter((rg) => rg.distanceKm || rg.elevationGainM)
+          .map(
+            (rg) =>
+              `• ${rg.label}: ${rg.distanceKm ? `${rg.distanceKm} ק״מ` : ''}${rg.elevationGainM ? ` · ${rg.elevationGainM} מ׳+` : ''}`
+          )
+          .join('\n')
+      : '';
+
   const lines = [
     `🏃‍♂️ *${cls.title}* · WeTrail`,
     `📅 ${dateStr}`,
     cls.description ? `\n${cls.description}` : '',
+    cls.trainerName ? `\n👟 מאמנים: ${cls.trainerName}` : '',
+    routeSummary,
     cls.grantsShishitrailCount > 0
       ? `\n🎁 *כולל ${cls.grantsShishitrailCount} אירועי שישיטרייל במתנה לרוכשים!*`
       : '',
-    `\n📍 נקודת המפגש, ניווט ב-Waze וקובץ ה-GPX מחכים למנויים ולזכאים באפליקציית WeTrail:`,
+    `\n📍 נקודת המפגש, ניווט ב-Waze, פרופילי AllTrails וקובצי ה-GPX מחכים למנויים ולזכאים באפליקציית WeTrail:`,
     cls.landingUrl ? `🔗 הרשמה ופרטים: ${cls.landingUrl}` : `🔗 כניסה לאפליקציה: ${websiteUrl}`,
   ].filter(Boolean);
 

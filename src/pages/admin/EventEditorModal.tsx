@@ -5,12 +5,15 @@ import {
   Gift,
   Globe,
   Image,
+  Map,
   MessageCircle,
+  Mountain,
   Navigation,
   Send,
   Smartphone,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -19,6 +22,7 @@ import type {
   GpxFile,
   PricingMode,
   RegistrationMode,
+  RouteGroup,
 } from '../../types/wetrail';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { generateWhatsAppPost } from '../../utils/formatters';
@@ -35,24 +39,71 @@ function toLocalDateTimeInput(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function createDefaultRouteGroups(existing?: RouteGroup[]): RouteGroup[] {
+  const defaults: RouteGroup[] = [
+    {
+      id: 'fasttrekking',
+      label: 'קבוצת FASTTREKKING',
+      distanceKm: '',
+      elevationGainM: '',
+      allTrailsUrl: '',
+      gpxUrl: '',
+    },
+    {
+      id: 'medium',
+      label: 'אמצע',
+      distanceKm: '',
+      elevationGainM: '',
+      allTrailsUrl: '',
+      gpxUrl: '',
+    },
+    {
+      id: 'long',
+      label: 'ארוכה',
+      distanceKm: '',
+      elevationGainM: '',
+      allTrailsUrl: '',
+      gpxUrl: '',
+    },
+  ];
+  if (!existing || existing.length === 0) return defaults;
+  return defaults.map((def) => existing.find((e) => e.id === def.id) ?? def);
+}
+
 export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => {
   const { state, saveClass, showToast } = useWeTrail();
   const trainers = state.members.filter((m) => m.role === 'admin' || m.role === 'trainer');
 
   const [kind, setKind] = useState<ClassKind>(initialClass?.kind ?? 'shishitrail');
   const [title, setTitle] = useState(initialClass?.title ?? '');
-  const [description, setDescription] = useState(initialClass?.description ?? '');
-  const [trainerId, setTrainerId] = useState(initialClass?.trainerId ?? trainers[0]?.id ?? '');
   const [startsAt, setStartsAt] = useState(toLocalDateTimeInput(initialClass?.startsAt));
   const [endsAt, setEndsAt] = useState(
     toLocalDateTimeInput(
       initialClass?.endsAt ?? new Date(Date.now() + 2 * 86400000 + 2 * 3600000).toISOString()
     )
   );
+  const [description, setDescription] = useState(initialClass?.description ?? '');
+
+  // Multi-trainer selection
+  const initialTrainerIds =
+    initialClass?.trainerIds && initialClass.trainerIds.length > 0
+      ? initialClass.trainerIds
+      : initialClass?.trainerId
+        ? [initialClass.trainerId]
+        : trainers[0]
+          ? [trainers[0].id]
+          : [];
+  const [selectedTrainerIds, setSelectedTrainerIds] = useState<string[]>(initialTrainerIds);
   const [capacity, setCapacity] = useState(String(initialClass?.capacity ?? 24));
   const [isRecurring, setIsRecurring] = useState(Boolean(initialClass?.isRecurring));
 
-  // Media + Gated Logistics (Ilan's workflow)
+  // 3 Route Groups for ShishiTrail / Premium Event (FASTTREKKING | אמצע | ארוכה)
+  const [routeGroups, setRouteGroups] = useState<RouteGroup[]>(() =>
+    createDefaultRouteGroups(initialClass?.routeGroups)
+  );
+  const [activeRouteTab, setActiveRouteTab] = useState<RouteGroup['id']>('fasttrekking');
+
+  // Media + Gated Logistics
   const [coverImageUrl, setCoverImageUrl] = useState(initialClass?.coverImageUrl ?? '');
   const [meetingPoint, setMeetingPoint] = useState(initialClass?.meetingPoint ?? '');
   const [wazeUrl, setWazeUrl] = useState(initialClass?.wazeUrl ?? '');
@@ -86,10 +137,44 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
     initialClass?.locationVisibleAt ? toLocalDateTimeInput(initialClass.locationVisibleAt) : ''
   );
 
-  // Show the Copywriter Agent automatically when creating a new class/event (or via button anytime)
+  // Copywriter Agent auto-opens on New class/event
   const [agentOpenMode, setAgentOpenMode] = useState<'closed' | 'prompt' | 'questions'>(
     initialClass ? 'closed' : 'prompt'
   );
+
+  const toggleTrainer = (id: string) => {
+    setSelectedTrainerIds((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev; // Keep at least one trainer
+        return prev.filter((x) => x !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const selectedTrainersLine =
+    selectedTrainerIds
+      .map((id) => trainers.find((t) => t.id === id)?.name.replace(/\s*\(.*?\)/g, ''))
+      .filter(Boolean)
+      .join(' · ') || 'מאמן WeTrail';
+
+  const updateRouteGroup = (groupId: RouteGroup['id'], patch: Partial<RouteGroup>) => {
+    setRouteGroups((prev) =>
+      prev.map((rg) => (rg.id === groupId ? { ...rg, ...patch } : rg))
+    );
+  };
+
+  const handleGroupGpxUpload = (groupId: RouteGroup['id'], e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      updateRouteGroup(groupId, { gpxFileName: file.name, gpxContent: content });
+      showToast(`קובץ ה-GPX (${file.name}) צורף לקבוצה`);
+    };
+    reader.readAsText(file);
+  };
 
   const handleKindChange = (nextKind: ClassKind) => {
     setKind(nextKind);
@@ -142,14 +227,17 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
   };
 
   const buildDraftObject = (): Omit<ClassSession, 'id'> & { id?: string } => {
-    const trainer = trainers.find((t) => t.id === trainerId) ?? trainers[0];
+    const hasRouteGroupData = routeGroups.some(
+      (rg) => rg.distanceKm || rg.elevationGainM || rg.allTrailsUrl || rg.gpxUrl || rg.gpxFileName
+    );
     return {
       id: initialClass?.id,
       kind,
       title: title.trim() || 'אימון חדש',
       description: description.trim(),
-      trainerId: trainer?.id ?? 'm-admin-ilan',
-      trainerName: trainer?.name.replace(/\s*\(.*?\)/g, '') ?? 'אילן',
+      trainerId: selectedTrainerIds[0] ?? trainers[0]?.id ?? '',
+      trainerIds: selectedTrainerIds,
+      trainerName: selectedTrainersLine,
       startsAt: new Date(startsAt).toISOString(),
       endsAt: new Date(endsAt).toISOString(),
       capacity: Math.max(1, Number(capacity) || 16),
@@ -160,6 +248,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
       meetingPoint: meetingPoint.trim(),
       wazeUrl: wazeUrl.trim(),
       gpxFiles,
+      routeGroups: kind === 'shishitrail' || hasRouteGroupData ? routeGroups : undefined,
       registrationMode,
       landingUrl: landingUrl.trim() || undefined,
       pricingMode,
@@ -202,9 +291,11 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
     }
   };
 
+  const activeGroup = routeGroups.find((rg) => rg.id === activeRouteTab) ?? routeGroups[0];
+
   return (
     <div className="wt-modal-backdrop" onClick={onClose}>
-      <div className="wt-modal" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+      <div className="wt-modal" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
         <div className="wt-row" style={{ marginBottom: 12 }}>
           <h2 className="wt-title" style={{ fontSize: 20, margin: 0 }}>
             {initialClass ? 'עריכה ופרסום אירוע / אימון' : 'אימון או אירוע חדש'}
@@ -220,7 +311,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* Type Switcher (Screen 21 + ShishiTrail) */}
+          {/* 1. Type Switcher */}
           <div className="wt-seg">
             <button
               type="button"
@@ -258,6 +349,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             />
           ) : null}
 
+          {/* 2. Event Name */}
           <label className="wt-label" htmlFor="ev-title">
             שם האימון / אירוע
           </label>
@@ -270,27 +362,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             onChange={(e) => setTitle(e.target.value)}
           />
 
-          <div className="wt-row" style={{ marginTop: 12, marginBottom: 6 }}>
-            <label className="wt-label" htmlFor="ev-desc" style={{ margin: 0 }}>
-              מלל ותיאור האירוע (יוצג באפליקציה, באתר ובוואטסאפ)
-            </label>
-            <button
-              type="button"
-              className="wt-btn wt-btn--sm"
-              style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
-              onClick={() => setAgentOpenMode('questions')}
-            >
-              <Sparkles size={13} /> סוכן תיאור (FOMO)
-            </button>
-          </div>
-          <textarea
-            id="ev-desc"
-            className="wt-textarea"
-            placeholder="מרחקים, אופי השביל, קפה בסיום..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-
+          {/* 3. DATE & TIME ABOVE DESCRIPTION (per Etty's exact request!) */}
           <div className="wt-grid-2">
             <div>
               <label className="wt-label" htmlFor="ev-start">
@@ -320,52 +392,246 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             </div>
           </div>
 
-          <div className="wt-grid-2">
-            <div>
-              <label className="wt-label" htmlFor="ev-trainer">
-                מאמן/ת
-              </label>
-              <select
-                id="ev-trainer"
-                className="wt-select"
-                value={trainerId}
-                onChange={(e) => setTrainerId(e.target.value)}
-              >
-                {trainers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
+          {/* 4. Description + Copywriter Agent trigger */}
+          <div className="wt-row" style={{ marginTop: 12, marginBottom: 6 }}>
+            <label className="wt-label" htmlFor="ev-desc" style={{ margin: 0 }}>
+              מלל ותיאור האירוע (יוצג באפליקציה, באתר ובוואטסאפ)
+            </label>
+            <button
+              type="button"
+              className="wt-btn wt-btn--sm"
+              style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+              onClick={() => setAgentOpenMode('questions')}
+            >
+              <Sparkles size={13} /> סוכן תיאור (FOMO)
+            </button>
+          </div>
+          <textarea
+            id="ev-desc"
+            className="wt-textarea"
+            placeholder="מרחקים, אופי השביל, קפה בסיום..."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+
+          {/* 5. MULTI-TRAINER SELECTION IN ONE LINE + CAPACITY */}
+          <div className="wt-card" style={{ marginTop: 14, marginBottom: 12 }}>
+            <div className="wt-row" style={{ marginBottom: 6 }}>
+              <span className="wt-title" style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Users size={15} color="#E4705A" />
+                מאמנים באימון (בחירה מרובה)
+              </span>
+              <span className="wt-chip wt-chip--info">{selectedTrainerIds.length} נבחרו</span>
             </div>
-            <div>
-              <label className="wt-label" htmlFor="ev-cap">
-                מספר מקומות
-              </label>
-              <input
-                id="ev-cap"
-                type="number"
-                min={1}
-                className="wt-input"
-                value={capacity}
-                onChange={(e) => setCapacity(e.target.value)}
-              />
+
+            <div className="wt-pills" style={{ marginTop: 6, marginBottom: 8 }}>
+              {trainers.map((t) => {
+                const isSelected = selectedTrainerIds.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`wt-pill ${isSelected ? 'active' : ''}`}
+                    onClick={() => toggleTrainer(t.id)}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {t.name.replace(/\s*\(.*?\)/g, '')}
+                  </button>
+                );
+              })}
             </div>
+
+            <div
+              style={{
+                padding: '8px 12px',
+                borderRadius: 10,
+                background: 'var(--wt-surface-subtle)',
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              תצוגת מאמנים בשורה אחת: <span style={{ color: '#E4705A' }}>{selectedTrainersLine}</span>
+            </div>
+
+            <label className="wt-label" htmlFor="ev-cap">
+              מספר מקומות כולל
+            </label>
+            <input
+              id="ev-cap"
+              type="number"
+              min={1}
+              className="wt-input"
+              value={capacity}
+              onChange={(e) => setCapacity(e.target.value)}
+            />
           </div>
 
-          {/* ILAN'S KEY FIELDS: Image + Waze + GPX */}
-          <div className="wt-card" style={{ marginTop: 14, background: 'var(--wt-surface-subtle)' }}>
+          {/* 6. 3 ROUTE GROUPS BELOW TRAINER: קבוצת FASTTREKKING | אמצע | ארוכה */}
+          {kind === 'shishitrail' || kind === 'premium_event' ? (
+            <div className="wt-card" style={{ marginBottom: 12, borderColor: '#E4705A' }}>
+              <div className="wt-title" style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Mountain size={16} color="#E4705A" />
+                מסלולי הקבוצות (מרחק, גובה מצטבר, AllTrails ו-GPX)
+              </div>
+              <div className="wt-meta" style={{ marginBottom: 10 }}>
+                קישורי AllTrails וקובצי ה-GPX נעולים באפליקציה למנויים וזכאים בלבד.
+              </div>
+
+              {/* 3 Group Selector Tabs */}
+              <div className="wt-seg">
+                {routeGroups.map((rg) => {
+                  const hasData = Boolean(rg.distanceKm || rg.elevationGainM || rg.allTrailsUrl || rg.gpxUrl || rg.gpxFileName);
+                  return (
+                    <button
+                      key={rg.id}
+                      type="button"
+                      className={activeRouteTab === rg.id ? 'active' : ''}
+                      onClick={() => setActiveRouteTab(rg.id)}
+                      style={{ fontSize: 13 }}
+                    >
+                      {rg.label} {hasData ? '✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Group Inputs */}
+              <div style={{ marginTop: 10 }}>
+                <div className="wt-grid-2">
+                  <div>
+                    <label className="wt-label" htmlFor={`rg-dist-${activeGroup.id}`}>
+                      מרחק (ק״מ) · {activeGroup.label}
+                    </label>
+                    <input
+                      id={`rg-dist-${activeGroup.id}`}
+                      className="wt-input"
+                      dir="ltr"
+                      placeholder="למשל: 10.5"
+                      value={activeGroup.distanceKm}
+                      onChange={(e) => updateRouteGroup(activeGroup.id, { distanceKm: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="wt-label" htmlFor={`rg-elev-${activeGroup.id}`}>
+                      גובה מצטבר צפוי (מ׳)
+                    </label>
+                    <input
+                      id={`rg-elev-${activeGroup.id}`}
+                      className="wt-input"
+                      dir="ltr"
+                      placeholder="למשל: 320"
+                      value={activeGroup.elevationGainM}
+                      onChange={(e) => updateRouteGroup(activeGroup.id, { elevationGainM: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <label className="wt-label" htmlFor={`rg-at-${activeGroup.id}`}>
+                  <Map size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                  לינק לפרופיל המסלול ב-AllTrails ({activeGroup.label})
+                </label>
+                <input
+                  id={`rg-at-${activeGroup.id}`}
+                  className="wt-input"
+                  dir="ltr"
+                  placeholder="https://www.alltrails.com/trail/..."
+                  value={activeGroup.allTrailsUrl}
+                  onChange={(e) => updateRouteGroup(activeGroup.id, { allTrailsUrl: e.target.value })}
+                />
+
+                <label className="wt-label" htmlFor={`rg-gpx-${activeGroup.id}`}>
+                  <FileUp size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                  לינק ל-GPX או העלאת קובץ GPX ({activeGroup.label})
+                </label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    id={`rg-gpx-${activeGroup.id}`}
+                    className="wt-input"
+                    dir="ltr"
+                    placeholder="https://... (קישור ל-GPX)"
+                    value={activeGroup.gpxUrl}
+                    onChange={(e) => updateRouteGroup(activeGroup.id, { gpxUrl: e.target.value })}
+                  />
+                  <label
+                    className="wt-btn wt-btn--outline wt-btn--sm"
+                    style={{ cursor: 'pointer', flex: 'none' }}
+                  >
+                    העלאת GPX
+                    <input
+                      type="file"
+                      accept=".gpx,application/gpx+xml,text/xml"
+                      style={{ display: 'none' }}
+                      onChange={(e) => handleGroupGpxUpload(activeGroup.id, e)}
+                    />
+                  </label>
+                </div>
+                {activeGroup.gpxFileName ? (
+                  <div className="wt-row" style={{ marginTop: 6, fontSize: 12 }}>
+                    <span className="wt-chip wt-chip--ok">קובץ צורף: {activeGroup.gpxFileName}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRouteGroup(activeGroup.id, { gpxFileName: undefined, gpxContent: undefined })
+                      }
+                      style={{ background: 'none', border: 0, color: '#b42318', fontSize: 12 }}
+                    >
+                      הסר קובץ
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Compact 3-group summary strip */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 6,
+                  marginTop: 12,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--wt-border)',
+                }}
+              >
+                {routeGroups.map((rg) => (
+                  <div
+                    key={`sum-${rg.id}`}
+                    onClick={() => setActiveRouteTab(rg.id)}
+                    style={{
+                      cursor: 'pointer',
+                      padding: '6px 8px',
+                      borderRadius: 10,
+                      background: activeRouteTab === rg.id ? 'var(--wt-coral-soft)' : 'var(--wt-surface-subtle)',
+                      border:
+                        activeRouteTab === rg.id
+                          ? '1px solid var(--wt-coral)'
+                          : '1px solid var(--wt-border)',
+                      textAlign: 'center',
+                      fontSize: 11,
+                    }}
+                  >
+                    <div style={{ fontWeight: 800 }}>{rg.label}</div>
+                    <div className="wt-meta" style={{ marginTop: 2, fontSize: 11 }}>
+                      {rg.distanceKm ? `${rg.distanceKm} ק״מ` : '—'}
+                      {rg.elevationGainM ? ` · ${rg.elevationGainM} מ׳+` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/* 7. Image + Meeting Point + Waze + Extra GPX */}
+          <div className="wt-card" style={{ background: 'var(--wt-surface-subtle)' }}>
             <div className="wt-title" style={{ fontSize: 15, marginBottom: 4 }}>
-              תמונה, דרך הגעה (Waze) וקובצי GPX
+              תמונה, נקודת מפגש ו-Waze
             </div>
             <div className="wt-meta" style={{ marginTop: 0 }}>
-              נקודת המפגש, ה-Waze וה-GPX נשארים נעולים באפליקציה למנויים ולזכאים בלבד — ולא
-              נשלחים לאתר הציבורי.
+              נקודת המפגש וה-Waze נשארים נעולים באפליקציה למנויים ולזכאים בלבד — ולא נשלחים לאתר הציבורי.
             </div>
 
             <label className="wt-label" htmlFor="ev-img">
               <Image size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              תמונת אירוע (קישור או העלאה מהמחשב/נייד)
+              תמונת אירוע (קישור או העלאה מהנייד/מחשב)
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -422,48 +688,52 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
               onChange={(e) => setWazeUrl(e.target.value)}
             />
 
-            <label className="wt-label">
-              <FileUp size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              קובצי מסלול GPX (לזכאים בלבד)
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {gpxFiles.map((g) => (
-                <div
-                  key={g.id}
-                  className="wt-row"
-                  style={{
-                    background: 'var(--wt-surface)',
-                    padding: '8px 12px',
-                    borderRadius: 10,
-                    border: '1px solid var(--wt-border)',
-                  }}
-                >
-                  <span style={{ fontSize: 13, fontWeight: 700 }}>{g.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => setGpxFiles((prev) => prev.filter((x) => x.id !== g.id))}
-                    style={{ background: 'none', border: 0, color: '#b42318' }}
-                    aria-label="הסרת GPX"
+            {kind === 'regular' ? (
+              <>
+                <label className="wt-label">
+                  <FileUp size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                  קובצי מסלול GPX (לזכאים בלבד)
+                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {gpxFiles.map((g) => (
+                    <div
+                      key={g.id}
+                      className="wt-row"
+                      style={{
+                        background: 'var(--wt-surface)',
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--wt-border)',
+                      }}
+                    >
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>{g.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setGpxFiles((prev) => prev.filter((x) => x.id !== g.id))}
+                        style={{ background: 'none', border: 0, color: '#b42318' }}
+                        aria-label="הסרת GPX"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                  <label
+                    className="wt-btn wt-btn--outline wt-btn--sm"
+                    style={{ cursor: 'pointer', alignSelf: 'flex-start' }}
                   >
-                    <Trash2 size={15} />
-                  </button>
+                    <FileUp size={14} />
+                    העלאת קובץ GPX
+                    <input
+                      type="file"
+                      accept=".gpx,application/gpx+xml,text/xml"
+                      multiple
+                      style={{ display: 'none' }}
+                      onChange={handleGpxUpload}
+                    />
+                  </label>
                 </div>
-              ))}
-              <label
-                className="wt-btn wt-btn--outline wt-btn--sm"
-                style={{ cursor: 'pointer', alignSelf: 'flex-start' }}
-              >
-                <FileUp size={14} />
-                העלאת קובץ GPX
-                <input
-                  type="file"
-                  accept=".gpx,application/gpx+xml,text/xml"
-                  multiple
-                  style={{ display: 'none' }}
-                  onChange={handleGpxUpload}
-                />
-              </label>
-            </div>
+              </>
+            ) : null}
           </div>
 
           {/* Premium Event Pricing + Flexible ShishiTrail Gifts */}
@@ -605,7 +875,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   onChange={(e) => setPublishToApp(e.target.checked)}
                 />
                 <Smartphone size={15} color="#E4705A" />
-                <span>פרסם באפליקציית WeTrail (Waze ו-GPX לזכאים בלבד)</span>
+                <span>פרסם באפליקציית WeTrail (Waze, AllTrails ו-GPX לזכאים בלבד)</span>
               </label>
 
               <label className="wt-check-row" style={{ fontSize: 14 }}>
@@ -615,7 +885,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   onChange={(e) => setPublishToWebsite(e.target.checked)}
                 />
                 <Globe size={15} color="#E4705A" />
-                <span>סנכרן אוטומטית ללוח האירועים באתר WordPress (ללא Waze ו-GPX)</span>
+                <span>סנכרן אוטומטית ללוח האירועים באתר WordPress (ללא Waze, AllTrails ו-GPX)</span>
               </label>
 
               {kind === 'premium_event' ? (
@@ -640,7 +910,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
 
               <div>
                 <label className="wt-label" htmlFor="ev-loc-vis" style={{ color: '#CFCBEA' }}>
-                  תזמון חשיפת מיקום ו-Waze באפליקציה (אופציונלי – ריק = חשיפה מיידית לזכאים)
+                  תזמון חשיפת מיקום, Waze ומסלולים באפליקציה (אופציונלי – ריק = חשיפה מיידית לזכאים)
                 </label>
                 <input
                   id="ev-loc-vis"
@@ -675,11 +945,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                 </div>
                 {previewPost}
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="wt-btn wt-btn--sm"
-                    onClick={handleCopyWhatsApp}
-                  >
+                  <button type="button" className="wt-btn wt-btn--sm" onClick={handleCopyWhatsApp}>
                     <Copy size={13} />
                     העתק הודעה
                   </button>
@@ -703,7 +969,12 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
               <Send size={16} />
               שמור ופרסם לערוצים שנבחרו
             </button>
-            <button type="button" className="wt-btn wt-btn--outline" style={{ width: 'auto' }} onClick={onClose}>
+            <button
+              type="button"
+              className="wt-btn wt-btn--outline"
+              style={{ width: 'auto' }}
+              onClick={onClose}
+            >
               ביטול
             </button>
           </div>

@@ -168,7 +168,20 @@ export function getSafeClassForViewer(
           : cls.priceRegular
       : undefined;
 
-  const { meetingPoint, wazeUrl, gpxFiles, ...publicFields } = cls;
+  const { meetingPoint, wazeUrl, gpxFiles, routeGroups, ...publicFields } = cls;
+
+  // Mask AllTrails + GPX links/contents inside routeGroups when viewer is NOT entitled
+  const safeRouteGroups = (routeGroups ?? []).map((rg) =>
+    canSeeLogistics
+      ? rg
+      : {
+          ...rg,
+          allTrailsUrl: '',
+          gpxUrl: '',
+          gpxFileName: undefined,
+          gpxContent: undefined,
+        }
+  );
 
   return {
     ...publicFields,
@@ -179,6 +192,7 @@ export function getSafeClassForViewer(
     meetingPoint: canSeeLogistics ? meetingPoint : null,
     wazeUrl: canSeeLogistics ? wazeUrl : null,
     gpxFiles: canSeeLogistics ? gpxFiles : [],
+    routeGroups: safeRouteGroups,
     userBooking,
     priceForMe,
   };

@@ -327,7 +327,11 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               <span className="wt-chip wt-chip--info">צפייה בלבד · ללא עריכת לוח</span>
             </div>
             {state.classes
-              .filter((c) => c.trainerId === currentUser.id && c.status === 'scheduled')
+              .filter(
+                (c) =>
+                  (c.trainerId === currentUser.id || Boolean(c.trainerIds?.includes(currentUser.id))) &&
+                  c.status === 'scheduled'
+              )
               .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
               .map((cls) => {
                 const booked = state.bookings.filter(

@@ -208,40 +208,56 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
     ? (await client.from('classes').select('*').order('starts_at', { ascending: true })).data ?? []
     : (await client.rpc('get_classes_gated')).data ?? [];
 
-  const classes: ClassSession[] = classesRaw.map((c: any) => ({
-    id: c.id,
-    kind: c.kind,
-    title: c.title,
-    description: c.description ?? '',
-    trainerId: c.trainer_id ?? '',
-    trainerName: c.trainer_name ?? 'מאמן WeTrail',
-    paceGroup: c.pace_group ?? undefined,
-    startsAt: c.starts_at,
-    endsAt: c.ends_at,
-    capacity: c.capacity,
-    status: c.status,
-    coverImageUrl: c.cover_image_url ?? undefined,
-    meetingPoint: c.meeting_point ?? '',
-    wazeUrl: c.waze_url ?? '',
-    gpxFiles: Array.isArray(c.gpx_files) ? c.gpx_files : [],
-    registrationMode: c.registration_mode ?? 'in_app',
-    landingUrl: c.landing_url ?? undefined,
-    pricingMode: c.pricing_mode ?? 'included_for_members',
-    priceRegular: c.price_regular != null ? Number(c.price_regular) : undefined,
-    priceMember: c.price_member != null ? Number(c.price_member) : undefined,
-    upayUrlRegular: c.upay_url_regular ?? undefined,
-    upayUrlMember: c.upay_url_member ?? undefined,
-    upayProductCodeRegular: c.upay_product_code_regular ?? undefined,
-    upayProductCodeMember: c.upay_product_code_member ?? undefined,
-    grantsShishitrailCount: c.grants_shishitrail_count ?? 0,
-    grantsShishitrailValidDays: c.grants_shishitrail_valid_days ?? undefined,
-    cancelCutoffHours: c.cancel_cutoff_hours ?? undefined,
-    cancelPolicyText: c.cancel_policy_text ?? undefined,
-    featured: Boolean(c.featured),
-    publishToApp: c.publish_to_app ?? true,
-    publishToWebsite: Boolean(c.publish_to_website),
-    locationVisibleAt: c.location_visible_at ?? undefined,
-  }));
+  const classes: ClassSession[] = classesRaw.map((c: any) => {
+    // Support both legacy array gpx_files and enriched metadata wrapper { files, routeGroups, trainerIds }
+    const rawGpx = c.gpx_files;
+    const isMeta = rawGpx && !Array.isArray(rawGpx) && typeof rawGpx === 'object';
+    const gpxFiles = Array.isArray(rawGpx) ? rawGpx : Array.isArray(rawGpx?.files) ? rawGpx.files : [];
+    const routeGroups = isMeta && Array.isArray(rawGpx.routeGroups) ? rawGpx.routeGroups : undefined;
+    const trainerIds =
+      isMeta && Array.isArray(rawGpx.trainerIds)
+        ? rawGpx.trainerIds
+        : c.trainer_id
+          ? [c.trainer_id]
+          : [];
+
+    return {
+      id: c.id,
+      kind: c.kind,
+      title: c.title,
+      description: c.description ?? '',
+      trainerId: c.trainer_id ?? '',
+      trainerIds,
+      trainerName: c.trainer_name ?? 'מאמן WeTrail',
+      paceGroup: c.pace_group ?? undefined,
+      startsAt: c.starts_at,
+      endsAt: c.ends_at,
+      capacity: c.capacity,
+      status: c.status,
+      coverImageUrl: c.cover_image_url ?? undefined,
+      meetingPoint: c.meeting_point ?? '',
+      wazeUrl: c.waze_url ?? '',
+      gpxFiles,
+      routeGroups,
+      registrationMode: c.registration_mode ?? 'in_app',
+      landingUrl: c.landing_url ?? undefined,
+      pricingMode: c.pricing_mode ?? 'included_for_members',
+      priceRegular: c.price_regular != null ? Number(c.price_regular) : undefined,
+      priceMember: c.price_member != null ? Number(c.price_member) : undefined,
+      upayUrlRegular: c.upay_url_regular ?? undefined,
+      upayUrlMember: c.upay_url_member ?? undefined,
+      upayProductCodeRegular: c.upay_product_code_regular ?? undefined,
+      upayProductCodeMember: c.upay_product_code_member ?? undefined,
+      grantsShishitrailCount: c.grants_shishitrail_count ?? 0,
+      grantsShishitrailValidDays: c.grants_shishitrail_valid_days ?? undefined,
+      cancelCutoffHours: c.cancel_cutoff_hours ?? undefined,
+      cancelPolicyText: c.cancel_policy_text ?? undefined,
+      featured: Boolean(c.featured),
+      publishToApp: c.publish_to_app ?? true,
+      publishToWebsite: Boolean(c.publish_to_website),
+      locationVisibleAt: c.location_visible_at ?? undefined,
+    };
+  });
 
   const plans: Plan[] = (plansRes.data ?? []).map((p: any) => ({
     id: p.id,
@@ -454,7 +470,15 @@ export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
     cover_image_url: coverUrl,
     meeting_point: cls.meetingPoint,
     waze_url: cls.wazeUrl,
-    gpx_files: cls.gpxFiles,
+    // Store routeGroups + trainerIds alongside gpxFiles inside gpx_files JSONB (zero SQL migration needed!)
+    gpx_files:
+      cls.routeGroups?.length || (cls.trainerIds && cls.trainerIds.length > 0)
+        ? {
+            files: cls.gpxFiles,
+            routeGroups: cls.routeGroups ?? [],
+            trainerIds: cls.trainerIds ?? (cls.trainerId ? [cls.trainerId] : []),
+          }
+        : cls.gpxFiles,
     registration_mode: cls.registrationMode,
     landing_url: cls.landingUrl ?? null,
     pricing_mode: cls.pricingMode,

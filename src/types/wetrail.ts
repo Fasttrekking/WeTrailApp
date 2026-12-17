@@ -108,6 +108,17 @@ export interface GpxFile {
   content: string;
 }
 
+export interface RouteGroup {
+  id: 'fasttrekking' | 'medium' | 'long';
+  label: string;
+  distanceKm: string;
+  elevationGainM: string;
+  allTrailsUrl: string;
+  gpxUrl: string;
+  gpxFileName?: string;
+  gpxContent?: string;
+}
+
 export interface ClassSession {
   id: string;
   seriesId?: string;
@@ -117,6 +128,7 @@ export interface ClassSession {
   title: string;
   description: string;
   trainerId: string;
+  trainerIds?: string[];
   trainerName: string;
   paceGroup?: string;
   startsAt: string; // ISO
@@ -129,6 +141,7 @@ export interface ClassSession {
   meetingPoint: string;
   wazeUrl: string;
   gpxFiles: GpxFile[];
+  routeGroups?: RouteGroup[];
 
   // Registration & UPay pricing
   registrationMode: RegistrationMode;
@@ -250,7 +263,8 @@ export interface WeTrailState {
   settings: ClubSettings;
 }
 
-export interface SafeClassView extends Omit<ClassSession, 'meetingPoint' | 'wazeUrl' | 'gpxFiles'> {
+export interface SafeClassView
+  extends Omit<ClassSession, 'meetingPoint' | 'wazeUrl' | 'gpxFiles' | 'routeGroups'> {
   bookedCount: number;
   isEntitled: boolean;
   isLocationReleased: boolean;
@@ -258,6 +272,7 @@ export interface SafeClassView extends Omit<ClassSession, 'meetingPoint' | 'waze
   meetingPoint: string | null;
   wazeUrl: string | null;
   gpxFiles: GpxFile[];
+  routeGroups: RouteGroup[];
   userBooking?: Booking;
   priceForMe?: number;
 }

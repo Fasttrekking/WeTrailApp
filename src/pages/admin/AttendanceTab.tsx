@@ -22,8 +22,13 @@ export const AttendanceTab: React.FC = () => {
     return state.classes
       .filter((c) => {
         if (c.status === 'cancelled') return false;
-        // Coach sees ONLY their own classes (Spec Section 9)
-        if (currentUser.role === 'trainer') return c.trainerId === currentUser.id;
+        // Coach sees ONLY their own classes (supports multi-trainer ShishiTrail!)
+        if (currentUser.role === 'trainer') {
+          return (
+            c.trainerId === currentUser.id ||
+            Boolean(c.trainerIds?.includes(currentUser.id))
+          );
+        }
         return true;
       })
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
@@ -45,7 +50,12 @@ export const AttendanceTab: React.FC = () => {
   const attendedCount = attendees.filter((a) => a.status === 'attended').length;
 
   const unregisteredMembers = state.members
-    .filter((m) => m.id !== activeClass?.trainerId && !attendees.some((a) => a.memberId === m.id))
+    .filter(
+      (m) =>
+        m.id !== activeClass?.trainerId &&
+        !activeClass?.trainerIds?.includes(m.id) &&
+        !attendees.some((a) => a.memberId === m.id)
+    )
     .map((m) => ({
       member: m,
       hasValidHealth: m.role !== 'member' || isHealthDeclarationValid(state, m.id),

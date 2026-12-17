@@ -435,7 +435,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { ok: false, message: 'האימון אינו זמין להרשמה' };
     }
 
-    if (cls.trainerId === currentUser.id) {
+    if (cls.trainerId === currentUser.id || cls.trainerIds?.includes(currentUser.id)) {
       return {
         ok: false,
         message: 'את/ה המאמן/ת המוביל/ה של אימון זה (כבר נספר עבורך בדוח עבודה)',

@@ -84,7 +84,12 @@ export const ReportsTab: React.FC = () => {
         const t = new Date(cls.startsAt);
         if (t < dateBounds.from || t > dateBounds.to) return false;
         if (selectedMemberId !== 'all' && booking.memberId !== selectedMemberId) return false;
-        if (selectedCoachId !== 'all' && cls.trainerId !== selectedCoachId) return false;
+        if (
+          selectedCoachId !== 'all' &&
+          cls.trainerId !== selectedCoachId &&
+          !cls.trainerIds?.includes(selectedCoachId)
+        )
+          return false;
         if (kindFilter === 'all') return true;
         if (kindFilter === 'trial') {
           return (
@@ -143,7 +148,12 @@ export const ReportsTab: React.FC = () => {
         if (c.status === 'cancelled') return false;
         const t = new Date(c.startsAt);
         if (t < dateBounds.from || t > dateBounds.to) return false;
-        if (selectedCoachId !== 'all' && c.trainerId !== selectedCoachId) return false;
+        if (
+          selectedCoachId !== 'all' &&
+          c.trainerId !== selectedCoachId &&
+          !c.trainerIds?.includes(selectedCoachId)
+        )
+          return false;
         return true;
       })
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
@@ -153,13 +163,15 @@ export const ReportsTab: React.FC = () => {
     return coaches
       .filter((coach) => selectedCoachId === 'all' || coach.id === selectedCoachId)
       .map((coach) => {
-        const coachedClasses = coachWorkRows.filter((c) => c.trainerId === coach.id);
+        const coachedClasses = coachWorkRows.filter(
+          (c) => c.trainerId === coach.id || Boolean(c.trainerIds?.includes(coach.id))
+        );
         const participatedAsMemberCount = state.bookings.filter((b) => {
           if (b.memberId !== coach.id) return false;
           if (b.status !== 'booked' && b.status !== 'attended') return false;
           const cls = state.classes.find((c) => c.id === b.classId);
           if (!cls || cls.status === 'cancelled') return false;
-          if (cls.trainerId === coach.id) return false;
+          if (cls.trainerId === coach.id || cls.trainerIds?.includes(coach.id)) return false;
           const t = new Date(cls.startsAt);
           return t >= dateBounds.from && t <= dateBounds.to;
         }).length;

@@ -6,7 +6,9 @@ import {
   ExternalLink,
   Gift,
   Lock,
+  Map,
   MapPin,
+  Mountain,
   Navigation,
   ShieldAlert,
   Users,
@@ -233,6 +235,98 @@ export const ClassDetailModal: React.FC<Props> = ({
             )}
           </div>
 
+          {/* 3 Distance Route Groups (קבוצת FASTTREKKING | אמצע | ארוכה) */}
+          {cls.routeGroups && cls.routeGroups.some((rg) => rg.distanceKm || rg.elevationGainM || rg.allTrailsUrl || rg.gpxUrl || rg.gpxFileName) ? (
+            <div className="wt-card">
+              <div className="wt-row" style={{ marginBottom: 10 }}>
+                <span className="wt-title" style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Mountain size={16} color="#E4705A" />
+                  מסלולים לפי קבוצות מרחק
+                </span>
+                {!cls.isEntitled || !cls.isLocationReleased ? (
+                  <span className="wt-chip wt-chip--warn">
+                    <Lock size={11} /> קישורים נעולים
+                  </span>
+                ) : null}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {cls.routeGroups
+                  .filter((rg) => rg.distanceKm || rg.elevationGainM || rg.allTrailsUrl || rg.gpxUrl || rg.gpxFileName)
+                  .map((rg) => (
+                    <div
+                      key={rg.id}
+                      style={{
+                        padding: 12,
+                        borderRadius: 14,
+                        background: 'var(--wt-surface-subtle)',
+                        border: '1px solid var(--wt-border)',
+                      }}
+                    >
+                      <div className="wt-row">
+                        <span style={{ fontWeight: 800, fontSize: 15 }}>{rg.label}</span>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {rg.distanceKm ? (
+                            <span className="wt-chip wt-chip--coral">{rg.distanceKm} ק״מ</span>
+                          ) : null}
+                          {rg.elevationGainM ? (
+                            <span className="wt-chip wt-chip--info">↗ {rg.elevationGainM} מ׳</span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {cls.isEntitled && cls.isLocationReleased ? (
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                          {rg.allTrailsUrl ? (
+                            <a
+                              href={rg.allTrailsUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                            >
+                              <Map size={13} />
+                              פרופיל ב-AllTrails
+                            </a>
+                          ) : null}
+                          {rg.gpxUrl ? (
+                            <a
+                              href={rg.gpxUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                            >
+                              <Download size={13} />
+                              קישור GPX
+                            </a>
+                          ) : rg.gpxFileName && rg.gpxContent ? (
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                              onClick={() => {
+                                downloadGpxFile({
+                                  id: rg.id,
+                                  name: rg.gpxFileName!,
+                                  content: rg.gpxContent!,
+                                });
+                                showToast(`ירד קובץ המסלול ${rg.gpxFileName}`);
+                              }}
+                            >
+                              <Download size={13} />
+                              הורדת GPX ({rg.gpxFileName})
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div className="wt-meta" style={{ marginTop: 6, fontSize: 12 }}>
+                          🔒 קישור AllTrails והורדת GPX נפתחים אוטומטית לזכאים באפליקציה.
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          ) : null}
+
           {/* Capacity & Coach (numbers only for members, per Spec Section 7.9) */}
           <div className="wt-card">
             <div className="wt-row">
@@ -242,7 +336,7 @@ export const ClassDetailModal: React.FC<Props> = ({
               </span>
               {isFull ? <span className="wt-chip wt-chip--danger">אימון מלא</span> : null}
             </div>
-            <div className="wt-meta">מאמן/ת: {cls.trainerName}</div>
+            <div className="wt-meta">מאמנים: {cls.trainerName}</div>
           </div>
 
           {/* Pricing card for Premium Events (Screen 20) */}
@@ -294,7 +388,7 @@ export const ClassDetailModal: React.FC<Props> = ({
             <button type="button" className="wt-btn" disabled>
               אימון זה בוטל על ידי המועדון
             </button>
-          ) : cls.trainerId === currentUser.id ? (
+          ) : cls.trainerId === currentUser.id || cls.trainerIds?.includes(currentUser.id) ? (
             <div
               style={{
                 textAlign: 'center',
