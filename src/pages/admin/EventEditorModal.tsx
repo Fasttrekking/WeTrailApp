@@ -9,6 +9,7 @@ import {
   Navigation,
   Send,
   Smartphone,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import type {
 } from '../../types/wetrail';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { generateWhatsAppPost } from '../../utils/formatters';
+import { EventCopyAgent } from '../../components/EventCopyAgent';
 
 interface Props {
   initialClass?: ClassSession | null;
@@ -82,6 +84,11 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
   const [publishToWebsite, setPublishToWebsite] = useState(initialClass?.publishToWebsite ?? true);
   const [locationVisibleAt, setLocationVisibleAt] = useState(
     initialClass?.locationVisibleAt ? toLocalDateTimeInput(initialClass.locationVisibleAt) : ''
+  );
+
+  // Show the Copywriter Agent automatically when creating a new class/event (or via button anytime)
+  const [agentOpenMode, setAgentOpenMode] = useState<'closed' | 'prompt' | 'questions'>(
+    initialClass ? 'closed' : 'prompt'
   );
 
   const handleKindChange = (nextKind: ClassKind) => {
@@ -238,6 +245,19 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             </button>
           </div>
 
+          {agentOpenMode !== 'closed' ? (
+            <EventCopyAgent
+              kind={kind}
+              grantsShishitrailCount={Number(grantsShishitrailCount) || 0}
+              initialOpenMode={agentOpenMode}
+              onApplyDescription={(text) => {
+                setDescription(text);
+                showToast('התיאור עודכן! יופיע אוטומטית באפליקציה, באתר WordPress ובוואטסאפ.');
+              }}
+              onDismiss={() => setAgentOpenMode('closed')}
+            />
+          ) : null}
+
           <label className="wt-label" htmlFor="ev-title">
             שם האימון / אירוע
           </label>
@@ -250,9 +270,19 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             onChange={(e) => setTitle(e.target.value)}
           />
 
-          <label className="wt-label" htmlFor="ev-desc">
-            מלל ותיאור האירוע (יוצג גם באתר וגם באפליקציה)
-          </label>
+          <div className="wt-row" style={{ marginTop: 12, marginBottom: 6 }}>
+            <label className="wt-label" htmlFor="ev-desc" style={{ margin: 0 }}>
+              מלל ותיאור האירוע (יוצג באפליקציה, באתר ובוואטסאפ)
+            </label>
+            <button
+              type="button"
+              className="wt-btn wt-btn--sm"
+              style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+              onClick={() => setAgentOpenMode('questions')}
+            >
+              <Sparkles size={13} /> סוכן תיאור (FOMO)
+            </button>
+          </div>
           <textarea
             id="ev-desc"
             className="wt-textarea"
