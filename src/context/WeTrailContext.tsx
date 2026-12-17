@@ -187,7 +187,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
           });
           localStorage.removeItem(PENDING_PROFILE_KEY);
         }
-        const live = await fetchLiveState(uid);
+        const live = await fetchLiveState(uid, email);
         if (!active) return;
         setState(live);
         setCurrentUserId(uid);
@@ -310,7 +310,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!res.ok || !res.userId) {
         return { ok: false, error: res.error || 'קוד אימות שגוי' };
       }
-      const live = await fetchLiveState(res.userId);
+      const live = await fetchLiveState(res.userId, pendingOtp.email);
       setState(live);
       setCurrentUserId(res.userId);
       setPendingOtp(null);

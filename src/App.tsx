@@ -9,7 +9,7 @@ import { AdminApp } from './pages/admin/AdminApp';
 import { getMemberHealthDeclaration } from './services/wetrailEngine';
 
 const WeTrailRouter: React.FC = () => {
-  const { state, currentUser, toast } = useWeTrail();
+  const { state, currentUser, isLiveSyncing, toast } = useWeTrail();
   const [viewMode, setViewMode] = useState<'member' | 'admin'>('member');
   const [dismissedFirstHealth, setDismissedFirstHealth] = useState(false);
 
@@ -40,7 +40,21 @@ const WeTrailRouter: React.FC = () => {
         </div>
       ) : null}
 
-      {!currentUser ? (
+      {isLiveSyncing && !currentUser ? (
+        <div
+          className="wt-auth-screen"
+          style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 18 }}
+        >
+          <img
+            src="/icons/wetrail-logo.png"
+            alt="WeTrail"
+            style={{ height: 56, width: 'auto', display: 'block' }}
+          />
+          <div style={{ color: '#CFCBEA', fontSize: 15, fontWeight: 600 }}>
+            מאמת התחברות ובודק סטטוס מנוי...
+          </div>
+        </div>
+      ) : !currentUser ? (
         <AuthScreen />
       ) : needsInitialHealth ? (
         <HealthDeclarationScreen

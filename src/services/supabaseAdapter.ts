@@ -60,7 +60,7 @@ export async function ensureSupabaseMemberProfile(params: {
 
   if (!existing) {
     const cleanEmail = params.email.trim().toLowerCase();
-    await client.from('members').insert({
+    const { error } = await client.from('members').insert({
       id: params.userId,
       email: cleanEmail,
       phone: params.phone?.trim() || `pending-${params.userId.slice(0, 8)}`,
@@ -69,6 +69,21 @@ export async function ensureSupabaseMemberProfile(params: {
       status: 'active',
       joined_via: 'app',
     });
+    // Fallback if phone uniqueness collided
+    if (error) {
+      await client.from('members').upsert(
+        {
+          id: params.userId,
+          email: cleanEmail,
+          phone: `${params.phone?.trim() || '050'}-${params.userId.slice(0, 4)}`,
+          name: params.name?.trim() || cleanEmail.split('@')[0],
+          role: 'member',
+          status: 'active',
+          joined_via: 'app',
+        },
+        { onConflict: 'id' }
+      );
+    }
   }
 }
 
@@ -114,7 +129,7 @@ export async function getCurrentSupabaseUserId(): Promise<string | null> {
   return data.session?.user?.id ?? null;
 }
 
-export async function fetchLiveState(userId: string): Promise<WeTrailState> {
+export async function fetchLiveState(userId: string, fallbackEmail?: string): Promise<WeTrailState> {
   const client = assertClient();
   const fallback = createInitialSeedState();
 
@@ -157,7 +172,20 @@ export async function fetchLiveState(userId: string): Promise<WeTrailState> {
     createdAt: r.created_at,
   }));
 
-  const me = members.find((m) => m.id === userId);
+  let me = members.find((m) => m.id === userId);
+  if (!me && fallbackEmail) {
+    me = {
+      id: userId,
+      email: fallbackEmail,
+      phone: '',
+      name: fallbackEmail.split('@')[0],
+      role: 'member',
+      status: 'active',
+      joinedVia: 'app',
+      createdAt: new Date().toISOString(),
+    };
+    members.push(me);
+  }
   const isStaff = me?.role === 'admin' || me?.role === 'trainer';
 
   // Staff read full classes table; members MUST go through RLS-gated RPC get_classes_gated()
