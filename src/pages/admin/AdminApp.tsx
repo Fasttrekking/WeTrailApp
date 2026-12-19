@@ -64,6 +64,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
 
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
+  const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
@@ -230,10 +231,36 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </button>
             </div>
 
+            <div className="wt-pills" style={{ marginTop: 0 }}>
+              <button
+                type="button"
+                className={`wt-pill ${adminClassesScope === 'upcoming' ? 'active' : ''}`}
+                onClick={() => setAdminClassesScope('upcoming')}
+              >
+                עתידיים בלבד
+              </button>
+              <button
+                type="button"
+                className={`wt-pill ${adminClassesScope === 'past' ? 'active' : ''}`}
+                onClick={() => setAdminClassesScope('past')}
+              >
+                אירועי עבר (לשכפול)
+              </button>
+            </div>
+
             <div className="wt-admin-cols">
               {state.classes
+                .filter((c) =>
+                  adminClassesScope === 'upcoming'
+                    ? new Date(c.endsAt).getTime() >= Date.now()
+                    : new Date(c.endsAt).getTime() < Date.now()
+                )
                 .slice()
-                .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
+                .sort((a, b) =>
+                  adminClassesScope === 'upcoming'
+                    ? new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
+                    : new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
+                )
                 .map((cls) => {
                   const booked = state.bookings.filter(
                     (b) => b.classId === cls.id && (b.status === 'booked' || b.status === 'attended')

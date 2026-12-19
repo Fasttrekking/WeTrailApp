@@ -42,10 +42,11 @@ export const MySubscriptionTab: React.FC<Props> = ({ onGoToPlans, onOpenHealthRe
   const healthDecl = getMemberHealthDeclaration(state, currentUser.id);
   const healthValid = isHealthDeclarationValid(state, currentUser.id);
 
+  const nowMs = Date.now();
   const upcomingBookings = state.bookings
     .filter((b) => b.memberId === currentUser.id && b.status === 'booked')
     .map((b) => ({ booking: b, cls: state.classes.find((c) => c.id === b.classId) }))
-    .filter((x) => x.cls && x.cls.status === 'scheduled')
+    .filter((x) => x.cls && x.cls.status === 'scheduled' && new Date(x.cls.endsAt).getTime() >= nowMs)
     .sort(
       (a, b) => new Date(a.cls!.startsAt).getTime() - new Date(b.cls!.startsAt).getTime()
     );

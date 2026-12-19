@@ -84,8 +84,14 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
     );
   }
 
+  const nowMs = Date.now();
   const visibleClasses = state.classes
-    .filter((c) => c.publishToApp && c.status === 'scheduled')
+    .filter(
+      (c) =>
+        c.publishToApp &&
+        c.status === 'scheduled' &&
+        new Date(c.endsAt).getTime() >= nowMs
+    )
     .map((c) => getSafeClassForViewer(state, currentUser, c))
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 
