@@ -7,6 +7,7 @@ import type {
   HealthDeclaration,
   Member,
   MemberRole,
+  Plan,
   WeTrailState,
 } from '../types/wetrail';
 import { createInitialSeedState } from '../services/seedData';
@@ -119,6 +120,8 @@ interface WeTrailContextValue {
     patch: Omit<Partial<WeTrailState['settings']>, 'texts'> & { texts?: Partial<AppTexts> }
   ) => void;
   updatePlanUpayMapping: (planId: string, upayPaymentUrl: string, upayProductCode: string) => void;
+  savePlan: (plan: Omit<Plan, 'id'> & { id?: string }) => Promise<void>;
+  deletePlan: (planId: string) => Promise<void>;
   manualMatchPayment: (paymentId: string, memberId: string) => void;
 }
 
@@ -1192,19 +1195,33 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (API_MODE === 'supabase' && supabase) {
       void supabase
         .from('settings')
-        .update({
-          ...(patch.clubName !== undefined ? { club_name: patch.clubName } : {}),
-          ...(patch.clubAbout !== undefined ? { club_about: patch.clubAbout } : {}),
-          ...(patch.cancelCutoffHours !== undefined
-            ? { cancel_cutoff_hours: patch.cancelCutoffHours }
-            : {}),
-          ...(patch.showAttendeeNames !== undefined
-            ? { show_attendee_names: patch.showAttendeeNames }
-            : {}),
-          ...(patch.websiteUrl !== undefined ? { website_url: patch.websiteUrl } : {}),
-          ...(mergedTexts !== undefined ? { texts: mergedTexts } : {}),
-        })
-        .eq('id', 1);
+        .upsert(
+          {
+            id: 1,
+            club_name: patch.clubName ?? state.settings.clubName,
+            club_about: patch.clubAbout ?? state.settings.clubAbout,
+            cancel_cutoff_hours: patch.cancelCutoffHours ?? state.settings.cancelCutoffHours,
+            show_attendee_names: patch.showAttendeeNames ?? state.settings.showAttendeeNames,
+            website_url: patch.websiteUrl ?? state.settings.websiteUrl,
+            texts: mergedTexts ?? state.settings.texts ?? {},
+          },
+          { onConflict: 'id' }
+        )
+        .then(({ error }) => {
+          if (error) {
+            console.error('Supabase settings save error:', error);
+            if (error.message.includes('texts') || error.message.includes('club_about')) {
+              showToast(
+                'השמירה נחסמה ב-Supabase: יש להריץ פעם אחת את קוד ה-SQL (003_health_alerts.sql) ב-SQL Editor'
+              );
+            } else {
+              showToast(`שגיאה בשמירה למסד הנתונים: ${error.message}`);
+            }
+          } else {
+            showToast('הגדרות וטקסטים נשמרו בהצלחה!');
+          }
+        });
+      return;
     }
     showToast('הגדרות וטקסטים נשמרו בהצלחה!');
   };
@@ -1219,10 +1236,119 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (API_MODE === 'supabase' && supabase) {
       void supabase
         .from('plans')
-        .update({ upay_payment_url: upayPaymentUrl, upay_product_code: upayProductCode })
-        .eq('id', planId);
+        .update({ upay_payment_url: upayPaymentUrl, upay_product_code: upayProductCode || null })
+        .eq('id', planId)
+        .then(({ error }) => {
+          if (error) showToast(`שגיאה בעדכון UPay: ${error.message}`);
+          else showToast('מיפוי דף ה-UPay עודכן');
+        });
+      return;
     }
     showToast('מיפוי דף ה-UPay עודכן');
+  };
+
+  const savePlan: WeTrailContextValue['savePlan'] = async (planInput) => {
+    const cleanCode =
+      planInput.upayProductCode.trim() || `UPAY-PROD-${Date.now().toString().slice(-5)}`;
+    const normalized: Omit<Plan, 'id'> = {
+      name: planInput.name.trim(),
+      type: planInput.type,
+      price: Number(planInput.price) || 0,
+      classesPerMonth:
+        planInput.type === 'monthly_limited' ? Number(planInput.classesPerMonth) || 4 : undefined,
+      punchCount: planInput.type === 'punch_card' ? Number(planInput.punchCount) || 8 : undefined,
+      description: planInput.description.trim(),
+      upayPaymentUrl: planInput.upayPaymentUrl.trim(),
+      upayProductCode: cleanCode,
+      active: planInput.active,
+    };
+
+    const isExistingUuid =
+      planInput.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planInput.id);
+
+    if (API_MODE === 'supabase' && supabase) {
+      const dbRow = {
+        name: normalized.name,
+        type: normalized.type,
+        price: normalized.price,
+        classes_per_month: normalized.classesPerMonth ?? null,
+        punch_count: normalized.punchCount ?? null,
+        description: normalized.description,
+        upay_payment_url: normalized.upayPaymentUrl || null,
+        upay_product_code: cleanCode,
+        active: normalized.active,
+      };
+
+      if (isExistingUuid && planInput.id) {
+        const { error } = await supabase.from('plans').update(dbRow).eq('id', planInput.id);
+        if (error) {
+          showToast(`שגיאה בעדכון המוצר: ${error.message}`);
+          return;
+        }
+        setState((prev) => ({
+          ...prev,
+          plans: prev.plans.map((p) => (p.id === planInput.id ? { ...normalized, id: p.id } : p)),
+        }));
+        showToast('המנוי / המוצר עודכן ונשמר בהצלחה!');
+      } else {
+        const { data, error } = await supabase.from('plans').insert(dbRow).select('id').single();
+        if (error || !data) {
+          showToast(`שגיאה ביצירת מוצר חדש: ${error?.message || 'שגיאה לא ידועה'}`);
+          return;
+        }
+        const created: Plan = { ...normalized, id: data.id };
+        setState((prev) => ({
+          ...prev,
+          plans: [created, ...prev.plans],
+        }));
+        showToast('מנוי / מוצר חדש נוסף בהצלחה!');
+      }
+      return;
+    }
+
+    if (planInput.id) {
+      setState((prev) => ({
+        ...prev,
+        plans: prev.plans.map((p) => (p.id === planInput.id ? { ...normalized, id: p.id } : p)),
+      }));
+      showToast('המנוי / המוצר עודכן בהצלחה!');
+    } else {
+      const created: Plan = { ...normalized, id: `plan-${Date.now()}` };
+      setState((prev) => ({
+        ...prev,
+        plans: [created, ...prev.plans],
+      }));
+      showToast('מנוי / מוצר חדש נוסף בהצלחה!');
+    }
+  };
+
+  const deletePlan: WeTrailContextValue['deletePlan'] = async (planId) => {
+    if (API_MODE === 'supabase' && supabase) {
+      const { error } = await supabase.from('plans').delete().eq('id', planId);
+      if (error) {
+        // Foreign key constraint (existing subscriptions reference this plan) -> hide instead of hard-delete
+        const { error: hideErr } = await supabase
+          .from('plans')
+          .update({ active: false })
+          .eq('id', planId);
+        if (hideErr) {
+          showToast(`לא ניתן למחוק את המוצר: ${error.message}`);
+          return;
+        }
+        setState((prev) => ({
+          ...prev,
+          plans: prev.plans.map((p) => (p.id === planId ? { ...p, active: false } : p)),
+        }));
+        showToast('למנוי זה יש כבר רוכשים — לכן הוא הוסתר מהמתאמנים במקום להימחק');
+        return;
+      }
+    }
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.filter((p) => p.id !== planId),
+    }));
+    showToast('המנוי / המוצר הוסר בהצלחה');
   };
 
   const manualMatchPayment = (paymentId: string, memberId: string) => {
@@ -1271,6 +1397,8 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toggleAutomation,
         updateSettings,
         updatePlanUpayMapping,
+        savePlan,
+        deletePlan,
         manualMatchPayment,
       }}
     >

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, CreditCard, ExternalLink, Lock, ShieldCheck, X } from 'lucide-react';
 import { useWeTrail } from '../context/WeTrailContext';
+import { normalizeExternalUrl } from '../utils/formatters';
 
 export interface UpayCheckoutRequest {
   title: string;
@@ -138,16 +139,18 @@ export const UpayCheckoutModal: React.FC<Props> = ({ request, onClose }) => {
                   ? 'מאמת תשלום מול UPay Webhook...'
                   : 'בצע תשלום ודמה אישור UPay אוטומטי'}
               </button>
-              <a
-                href={request.upayUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="wt-btn wt-btn--outline"
-                style={{ minHeight: 44, fontSize: 14 }}
-              >
-                <ExternalLink size={16} />
-                פתיחת קישור דף התשלום החיצוני ב-UPay
-              </a>
+              {normalizeExternalUrl(request.upayUrl) ? (
+                <a
+                  href={normalizeExternalUrl(request.upayUrl)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="wt-btn wt-btn--outline"
+                  style={{ minHeight: 44, fontSize: 14 }}
+                >
+                  <ExternalLink size={16} />
+                  פתיחת קישור דף התשלום החיצוני ב-UPay
+                </a>
+              ) : null}
             </div>
           </>
         )}

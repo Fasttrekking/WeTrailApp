@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
-import type { ClassSession, HealthQuestionItem } from '../../types/wetrail';
+import type { ClassSession, HealthQuestionItem, Plan } from '../../types/wetrail';
 import {
   buildWazeNavigationUrl,
   downloadGpxFile,
@@ -31,6 +31,7 @@ import {
   getClassKindLabel,
 } from '../../utils/formatters';
 import { EventEditorModal } from './EventEditorModal';
+import { PlanEditorModal } from './PlanEditorModal';
 import { AttendanceTab } from './AttendanceTab';
 import { MembersTab } from './MembersTab';
 import { ReportsTab } from './ReportsTab';
@@ -69,6 +70,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
+  const [editingPlan, setEditingPlan] = useState<Plan | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
   const [expandedHealthId, setExpandedHealthId] = useState<string | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
@@ -496,26 +498,63 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </div>
             </div>
 
-            <div className="wt-sec">מיפוי דפי תשלום UPay למסלולים (לסגירת מעגל אוטומטית)</div>
+            <div className="wt-sec">
+              <span>ניהול סוגי מנויים, כרטיסיות ומוצרים (UPay)</span>
+              <button
+                type="button"
+                className="wt-btn wt-btn--sm"
+                onClick={() => setEditingPlan(null)}
+              >
+                <Plus size={15} /> מנוי / מוצר חדש
+              </button>
+            </div>
             <div className="wt-admin-cols">
               {state.plans.map((plan) => (
-                <div key={plan.id} className="wt-card">
+                <div
+                  key={plan.id}
+                  className="wt-card"
+                  style={!plan.active ? { opacity: 0.65 } : undefined}
+                >
                   <div className="wt-row">
-                    <span className="wt-title" style={{ fontSize: 16 }}>
-                      {plan.name} (₪{plan.price})
-                    </span>
-                    <span className="wt-chip wt-chip--info" dir="ltr">
-                      {plan.upayProductCode}
-                    </span>
+                    <div>
+                      <div className="wt-title" style={{ fontSize: 16 }}>
+                        {plan.name} · ₪{plan.price}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                        <span className="wt-chip wt-chip--info" dir="ltr">
+                          {plan.upayProductCode || 'ללא קוד'}
+                        </span>
+                        <span className={`wt-chip ${plan.active ? 'wt-chip--ok' : 'wt-chip--warn'}`}>
+                          {plan.active ? 'מוצג למתאמנים' : 'מוסתר'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="wt-btn wt-btn--outline wt-btn--sm"
+                      onClick={() => setEditingPlan(plan)}
+                    >
+                      עריכת מלל וקישור
+                    </button>
                   </div>
-                  <label className="wt-label">קישור דף התשלום ב-UPay</label>
+                  {plan.description ? (
+                    <div className="wt-meta" style={{ marginTop: 8 }}>
+                      {plan.description}
+                    </div>
+                  ) : null}
+                  <label className="wt-label" style={{ marginTop: 10 }}>
+                    קישור מהיר לדף התשלום ב-UPay
+                  </label>
                   <input
                     className="wt-input"
                     dir="ltr"
                     defaultValue={plan.upayPaymentUrl}
-                    onBlur={(e) =>
-                      updatePlanUpayMapping(plan.id, e.target.value, plan.upayProductCode)
-                    }
+                    placeholder="https://app.upay.co.il/..."
+                    onBlur={(e) => {
+                      if (e.target.value.trim() !== (plan.upayPaymentUrl || '').trim()) {
+                        updatePlanUpayMapping(plan.id, e.target.value.trim(), plan.upayProductCode);
+                      }
+                    }}
                   />
                 </div>
               ))}
@@ -1112,11 +1151,19 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         </nav>
       ) : null}
 
-      {/* Create / Edit / Duplicate Modal */}
+      {/* Create / Edit / Duplicate Event Modal */}
       {editingClass !== undefined ? (
         <EventEditorModal
           initialClass={editingClass}
           onClose={() => setEditingClass(undefined)}
+        />
+      ) : null}
+
+      {/* Create / Edit Subscription Plan or Product Modal */}
+      {editingPlan !== undefined ? (
+        <PlanEditorModal
+          initialPlan={editingPlan}
+          onClose={() => setEditingPlan(undefined)}
         />
       ) : null}
 
