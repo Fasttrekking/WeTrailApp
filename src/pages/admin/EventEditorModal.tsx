@@ -873,16 +873,16 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                 <span>סנכרן אוטומטית ללוח האירועים באתר WordPress (ללא Waze, AllTrails ו-GPX)</span>
               </label>
 
-              {kind === 'premium_event' ? (
-                <label className="wt-check-row" style={{ fontSize: 14 }}>
-                  <input
-                    type="checkbox"
-                    checked={featured}
-                    onChange={(e) => setFeatured(e.target.checked)}
-                  />
-                  <span>הדגש בראש דף הבית באפליקציה</span>
-                </label>
-              ) : (
+              <label className="wt-check-row" style={{ fontSize: 14 }}>
+                <input
+                  type="checkbox"
+                  checked={featured}
+                  onChange={(e) => setFeatured(e.target.checked)}
+                />
+                <span>⭐ הדגש והצג בצבע בולט בראש עמוד "מידע כללי" (ובראש דף הבית)</span>
+              </label>
+
+              {kind !== 'premium_event' ? (
                 <label className="wt-check-row" style={{ fontSize: 14 }}>
                   <input
                     type="checkbox"
@@ -891,7 +891,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   />
                   <span>סמן כאימון שבועי חוזר</span>
                 </label>
-              )}
+              ) : null}
 
               <div>
                 <label className="wt-label" htmlFor="ev-loc-vis" style={{ color: '#CFCBEA' }}>

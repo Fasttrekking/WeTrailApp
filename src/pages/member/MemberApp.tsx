@@ -560,6 +560,86 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
         {/* TAB 5: CLUB INFO */}
         {activeTab === 'info' ? (
           <>
+            {(() => {
+              const highlightedEvents = visibleClasses.filter((c) => c.featured);
+              if (highlightedEvents.length === 0) return null;
+              return (
+                <>
+                  <div className="wt-sec">⭐ אירועים מומלצים ומודגשים</div>
+                  {highlightedEvents.map((ev) => (
+                    <div
+                      key={`info-feat-${ev.id}`}
+                      className="wt-card wt-card--coral wt-card--clickable"
+                      style={{
+                        border: '2px solid #E4705A',
+                        boxShadow: '0 8px 22px rgba(228, 112, 90, 0.28)',
+                      }}
+                      onClick={() => setSelectedClassId(ev.id)}
+                    >
+                      {ev.coverImageUrl ? (
+                        <img
+                          src={ev.coverImageUrl}
+                          alt={ev.title}
+                          className="wt-cover"
+                          style={{ height: 130 }}
+                        />
+                      ) : null}
+                      <div className="wt-row" style={{ marginBottom: 6 }}>
+                        <span className="wt-chip wt-chip--navy">
+                          ⭐ {getClassKindLabel(ev.kind)}
+                        </span>
+                        {ev.grantsShishitrailCount > 0 ? (
+                          <span
+                            className="wt-chip"
+                            style={{ background: '#fff', color: '#110840', fontWeight: 800 }}
+                          >
+                            <Gift size={12} /> +{ev.grantsShishitrailCount} שישיטרייל
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="wt-title" style={{ fontSize: 19, color: '#110840' }}>
+                        {ev.title}
+                      </div>
+                      <div
+                        className="wt-meta"
+                        style={{ color: '#2b1b5a', fontWeight: 600, marginTop: 4 }}
+                      >
+                        {formatDateFull(ev.startsAt)} · {formatTime(ev.startsAt)}
+                      </div>
+                      {ev.description ? (
+                        <div
+                          className="wt-meta"
+                          style={{
+                            color: '#1f1545',
+                            marginTop: 6,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {ev.description}
+                        </div>
+                      ) : null}
+                      <div
+                        style={{
+                          marginTop: 10,
+                          fontSize: 13,
+                          fontWeight: 900,
+                          color: '#110840',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        לחצו לפתיחת האירוע וההרשמה ←
+                      </div>
+                    </div>
+                  ))}
+                </>
+              );
+            })()}
+
             <div className="wt-sec">על מועדון {state.settings.clubName}</div>
             <div className="wt-card">
               <div className="wt-title">{state.settings.clubTagline}</div>

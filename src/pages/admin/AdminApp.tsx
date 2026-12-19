@@ -358,6 +358,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                         {cls.gpxFiles.length > 0 ? (
                           <span className="wt-chip">{cls.gpxFiles.length} GPX</span>
                         ) : null}
+                        {cls.featured ? (
+                          <span className="wt-chip wt-chip--coral">⭐ מודגש במידע כללי</span>
+                        ) : null}
                         {cls.grantsShishitrailCount > 0 ? (
                           <span className="wt-chip wt-chip--coral">
                             🎁 +{cls.grantsShishitrailCount} שישיטרייל
