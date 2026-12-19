@@ -42,6 +42,14 @@ export function createInitialSeedState(): WeTrailState {
         infoShishitrailGuide:
           'רוכשי אירוע פרימיום בדף הנחיתה באתר או באפליקציה מקבלים אוטומטית מתנות שישיטרייל מיד עם אישור התשלום ב-UPay. האפליקציה היא הערוץ הבלעדי שבו מקבלים את נקודת המפגש, ניווט Waze, AllTrails וקובצי ה-GPX.',
         plansHeaderText: 'בחרו מסלול הצטרפות (סליקה מאובטחת ב-UPay)',
+        healthQuestions: [
+          { id: 'hq-1', text: 'יש לי מגבלה רפואית שמשפיעה על פעילות גופנית' },
+          { id: 'hq-2', text: 'אני נוטל/ת תרופות באופן קבוע' },
+          { id: 'hq-3', text: 'הרגשתי כאב בחזה או סחרחורת בזמן מאמץ' },
+        ],
+        healthConsentText:
+          'אני מצהיר/ה שהפרטים נכונים, שאני כשיר/ה לפעילות גופנית ושאעדכן על כל שינוי רפואי.',
+        adminAlertEmail: 'wetrail.club@gmail.com',
       },
     },
     members: [

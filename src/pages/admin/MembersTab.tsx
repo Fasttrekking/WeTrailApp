@@ -232,15 +232,31 @@ export const MembersTab: React.FC = () => {
 
               {selectedHd ? (
                 <div className="wt-meta" style={{ color: 'var(--wt-text)', marginTop: 8 }}>
-                  • מגבלה רפואית: <strong>{selectedHd.answers.medicalCondition ? 'כן' : 'לא'}</strong>
-                  <br />• תרופות קבועות: <strong>{selectedHd.answers.regularMedication ? 'כן' : 'לא'}</strong>
-                  <br />• כאב חזה / סחרחורת: <strong>{selectedHd.answers.chestPainOrDizziness ? 'כן' : 'לא'}</strong>
-                  {selectedHd.answers.notes ? (
+                  {selectedHd.answers.responses && selectedHd.answers.responses.length > 0 ? (
+                    selectedHd.answers.responses.map((r) => (
+                      <div key={r.questionId} style={{ marginBottom: 4 }}>
+                        • {r.questionText}:{' '}
+                        <strong style={{ color: r.answer ? '#b42318' : undefined }}>
+                          {r.answer ? 'כן ⚠️' : 'לא'}
+                        </strong>
+                      </div>
+                    ))
+                  ) : (
                     <>
-                      <br />• הערת מתאמן: <strong>{selectedHd.answers.notes}</strong>
+                      <div>• מגבלה רפואית: <strong>{selectedHd.answers.medicalCondition ? 'כן ⚠️' : 'לא'}</strong></div>
+                      <div>• תרופות קבועות: <strong>{selectedHd.answers.regularMedication ? 'כן ⚠️' : 'לא'}</strong></div>
+                      <div>• כאב חזה / סחרחורת: <strong>{selectedHd.answers.chestPainOrDizziness ? 'כן ⚠️' : 'לא'}</strong></div>
                     </>
+                  )}
+                  {selectedHd.answers.notes ? (
+                    <div style={{ marginTop: 6 }}>
+                      • הערת מתאמן: <strong>{selectedHd.answers.notes}</strong>
+                    </div>
                   ) : null}
-                  <br />• בתוקף עד: {new Date(selectedHd.validUntil).toLocaleDateString('he-IL')}
+                  <div style={{ marginTop: 6, fontSize: 12, color: 'var(--wt-text-muted)' }}>
+                    נחתם ב-{new Date(selectedHd.declaredAt).toLocaleDateString('he-IL')} · בתוקף עד{' '}
+                    {new Date(selectedHd.validUntil).toLocaleDateString('he-IL')}
+                  </div>
                 </div>
               ) : (
                 <div className="wt-meta">המתאמן טרם מילא הצהרת בריאות.</div>

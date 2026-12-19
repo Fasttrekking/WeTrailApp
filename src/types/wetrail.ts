@@ -45,13 +45,19 @@ export interface Member {
   createdAt: string;
 }
 
+export interface HealthQuestionItem {
+  id: string;
+  text: string;
+}
+
 export interface HealthDeclaration {
   id: string;
   memberId: string;
   answers: {
-    medicalCondition: boolean;
-    regularMedication: boolean;
-    chestPainOrDizziness: boolean;
+    medicalCondition?: boolean;
+    regularMedication?: boolean;
+    chestPainOrDizziness?: boolean;
+    responses?: { questionId: string; questionText: string; answer: boolean }[];
     notes?: string;
   };
   textVersion: string;
@@ -208,7 +214,7 @@ export interface PaymentRecord {
 
 export interface AdminTask {
   id: string;
-  type: 'stop_recurring_charge' | 'renewal_failed' | 'health_flag_review';
+  type: 'stop_recurring_charge' | 'renewal_failed' | 'health_flag_review' | 'new_health_declaration';
   title: string;
   subtitle?: string;
   memberId?: string;
@@ -244,6 +250,9 @@ export interface AppTexts {
   homeWelcomeBanner: string;
   infoShishitrailGuide: string;
   plansHeaderText: string;
+  healthQuestions?: HealthQuestionItem[];
+  healthConsentText?: string;
+  adminAlertEmail?: string;
 }
 
 export interface ClubSettings {

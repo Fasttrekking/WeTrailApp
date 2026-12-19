@@ -411,7 +411,13 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
 export async function persistHealthDeclarationLive(
   memberId: string,
   answers: HealthDeclaration['answers'],
-  hasFlags: boolean
+  hasFlags: boolean,
+  meta?: {
+    memberName?: string;
+    memberEmail?: string;
+    memberPhone?: string;
+    adminAlertEmail?: string;
+  }
 ): Promise<void> {
   const client = assertClient();
   await client.from('health_declarations').insert({
@@ -420,6 +426,24 @@ export async function persistHealthDeclarationLive(
     has_flags: hasFlags,
     confirmed: true,
   });
+
+  // Best-effort email notification to admin via Edge Function (gracefully ignored if not deployed yet)
+  if (meta?.adminAlertEmail) {
+    client.functions
+      .invoke('notify-admin', {
+        body: {
+          event: 'health_declaration',
+          toEmail: meta.adminAlertEmail,
+          memberId,
+          memberName: meta.memberName,
+          memberEmail: meta.memberEmail,
+          memberPhone: meta.memberPhone,
+          hasFlags,
+          answers,
+        },
+      })
+      .catch(() => undefined);
+  }
 }
 
 export async function persistBookingLive(booking: {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { HeartPulse, ShieldAlert } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { getMemberHealthDeclaration } from '../../services/wetrailEngine';
+import type { HealthQuestionItem } from '../../types/wetrail';
 
 interface Props {
   onComplete: () => void;
@@ -9,27 +10,53 @@ interface Props {
   isRenewal?: boolean;
 }
 
+const DEFAULT_QUESTIONS: HealthQuestionItem[] = [
+  { id: 'hq-1', text: 'יש לי מגבלה רפואית שמשפיעה על פעילות גופנית' },
+  { id: 'hq-2', text: 'אני נוטל/ת תרופות באופן קבוע' },
+  { id: 'hq-3', text: 'הרגשתי כאב בחזה או סחרחורת בזמן מאמץ' },
+];
+
 export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, isRenewal }) => {
   const { currentUser, state, submitHealthDeclaration } = useWeTrail();
   const prev = currentUser ? getMemberHealthDeclaration(state, currentUser.id) : undefined;
 
-  const [medicalCondition, setMedicalCondition] = useState(prev?.answers.medicalCondition ?? false);
-  const [regularMedication, setRegularMedication] = useState(prev?.answers.regularMedication ?? false);
-  const [chestPainOrDizziness, setChestPainOrDizziness] = useState(
-    prev?.answers.chestPainOrDizziness ?? false
-  );
+  const questions =
+    state.settings.texts?.healthQuestions && state.settings.texts.healthQuestions.length > 0
+      ? state.settings.texts.healthQuestions
+      : DEFAULT_QUESTIONS;
+
+  const consentText =
+    state.settings.texts?.healthConsentText ||
+    'אני מצהיר/ה שהפרטים נכונים, שאני כשיר/ה לפעילות גופנית ושאעדכן על כל שינוי רפואי.';
+
+  const [answersMap, setAnswersMap] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    questions.forEach((q) => {
+      const prevResp = prev?.answers.responses?.find((r) => r.questionId === q.id);
+      initial[q.id] = prevResp ? prevResp.answer : false;
+    });
+    return initial;
+  });
+
   const [notes, setNotes] = useState(prev?.answers.notes ?? '');
   const [confirmed, setConfirmed] = useState(false);
 
-  const anyFlag = medicalCondition || regularMedication || chestPainOrDizziness;
+  const anyFlag = questions.some((q) => Boolean(answersMap[q.id]));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!confirmed) return;
+    const responses = questions.map((q) => ({
+      questionId: q.id,
+      questionText: q.text,
+      answer: Boolean(answersMap[q.id]),
+    }));
+
     submitHealthDeclaration({
-      medicalCondition,
-      regularMedication,
-      chestPainOrDizziness,
+      medicalCondition: Boolean(answersMap['hq-1']),
+      regularMedication: Boolean(answersMap['hq-2']),
+      chestPainOrDizziness: Boolean(answersMap['hq-3']),
+      responses,
       notes: notes.trim() || undefined,
     });
     onComplete();
@@ -58,68 +85,60 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {[
-          {
-            label: 'יש לי מגבלה רפואית שמשפיעה על פעילות גופנית',
-            value: medicalCondition,
-            setter: setMedicalCondition,
-          },
-          {
-            label: 'אני נוטל/ת תרופות באופן קבוע',
-            value: regularMedication,
-            setter: setRegularMedication,
-          },
-          {
-            label: 'הרגשתי כאב בחזה או סחרחורת בזמן מאמץ',
-            value: chestPainOrDizziness,
-            setter: setChestPainOrDizziness,
-          },
-        ].map((q) => (
-          <div
-            key={q.label}
-            style={{
-              background: 'rgba(255,255,255,0.07)',
-              borderRadius: 16,
-              padding: 14,
-              border: '1px solid rgba(255,255,255,0.12)',
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>{q.label}</div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => q.setter(true)}
-                style={{
-                  flex: 1,
-                  minHeight: 42,
-                  borderRadius: 10,
-                  border: '1.5px solid rgba(255,255,255,0.22)',
-                  background: q.value ? '#E4705A' : 'transparent',
-                  color: q.value ? '#110840' : '#fff',
-                  fontWeight: 800,
-                }}
-              >
-                כן
-              </button>
-              <button
-                type="button"
-                onClick={() => q.setter(false)}
-                style={{
-                  flex: 1,
-                  minHeight: 42,
-                  borderRadius: 10,
-                  border: '1.5px solid rgba(255,255,255,0.22)',
-                  background: !q.value ? '#ffffff' : 'transparent',
-                  color: !q.value ? '#110840' : '#fff',
-                  fontWeight: 800,
-                }}
-              >
-                לא
-              </button>
+      <form
+        onSubmit={handleSubmit}
+        style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}
+      >
+        {questions.map((q, idx) => {
+          const val = Boolean(answersMap[q.id]);
+          return (
+            <div
+              key={q.id}
+              style={{
+                background: 'rgba(255,255,255,0.07)',
+                borderRadius: 16,
+                padding: 14,
+                border: '1px solid rgba(255,255,255,0.12)',
+              }}
+            >
+              <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
+                {idx + 1}. {q.text}
+              </div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setAnswersMap((prevMap) => ({ ...prevMap, [q.id]: true }))}
+                  style={{
+                    flex: 1,
+                    minHeight: 42,
+                    borderRadius: 10,
+                    border: '1.5px solid rgba(255,255,255,0.22)',
+                    background: val ? '#E4705A' : 'transparent',
+                    color: val ? '#110840' : '#fff',
+                    fontWeight: 800,
+                  }}
+                >
+                  כן
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnswersMap((prevMap) => ({ ...prevMap, [q.id]: false }))}
+                  style={{
+                    flex: 1,
+                    minHeight: 42,
+                    borderRadius: 10,
+                    border: '1.5px solid rgba(255,255,255,0.22)',
+                    background: !val ? '#ffffff' : 'transparent',
+                    color: !val ? '#110840' : '#fff',
+                    fontWeight: 800,
+                  }}
+                >
+                  לא
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {anyFlag ? (
           <div
@@ -130,9 +149,18 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
               padding: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: '#FCE9C8' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#FCE9C8',
+              }}
+            >
               <ShieldAlert size={16} />
-              סימנת "כן" — המנהלת תקבל דגל לבדיקה ותוכל ליצור איתך קשר לפי הצורך
+              סימנת "כן" — המנהלת תקבל התראה לבדיקה ותוכל ליצור איתך קשר לפי הצורך
             </div>
             <label className="wt-label" htmlFor="hd-notes" style={{ marginTop: 8 }}>
               פירוט קצר (לעיני המנהלת בלבד)
@@ -140,7 +168,11 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
             <textarea
               id="hd-notes"
               className="wt-textarea"
-              style={{ background: 'rgba(255,255,255,0.09)', color: '#fff', borderColor: 'rgba(255,255,255,0.22)' }}
+              style={{
+                background: 'rgba(255,255,255,0.09)',
+                color: '#fff',
+                borderColor: 'rgba(255,255,255,0.22)',
+              }}
               placeholder="למשל: אסתמה קלה במאמץ, אישור רופא ספורט..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -149,8 +181,12 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
         ) : null}
 
         <label className="wt-check-row" style={{ marginTop: 6, fontSize: 14, lineHeight: 1.45 }}>
-          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-          <span>אני מצהיר/ה שהפרטים נכונים, שאני כשיר/ה לפעילות גופנית ושאעדכן על כל שינוי רפואי.</span>
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />
+          <span>{consentText}</span>
         </label>
 
         <button type="submit" className="wt-btn" disabled={!confirmed} style={{ marginTop: 10 }}>

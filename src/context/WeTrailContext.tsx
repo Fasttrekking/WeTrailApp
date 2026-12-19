@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type {
+  AppTexts,
   Booking,
   ClassSession,
   EntryType,
@@ -114,7 +115,9 @@ interface WeTrailContextValue {
   logHealthDeclarationView: (targetMemberId: string) => void;
   completeAdminTask: (taskId: string) => void;
   toggleAutomation: (automationId: string) => void;
-  updateSettings: (patch: Partial<WeTrailState['settings']>) => void;
+  updateSettings: (
+    patch: Omit<Partial<WeTrailState['settings']>, 'texts'> & { texts?: Partial<AppTexts> }
+  ) => void;
   updatePlanUpayMapping: (planId: string, upayPaymentUrl: string, upayProductCode: string) => void;
   manualMatchPayment: (paymentId: string, memberId: string) => void;
 }
@@ -449,7 +452,10 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const submitHealthDeclaration = (answers: HealthDeclaration['answers']) => {
     if (!currentUser) return;
     const hasFlags = Boolean(
-      answers.medicalCondition || answers.regularMedication || answers.chestPainOrDizziness
+      answers.responses?.some((r) => r.answer) ||
+        answers.medicalCondition ||
+        answers.regularMedication ||
+        answers.chestPainOrDizziness
     );
     const now = new Date();
     const validUntil = new Date(now.getTime() + 365 * 86400000);
@@ -457,33 +463,46 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       id: `hd-${Date.now()}`,
       memberId: currentUser.id,
       answers,
-      textVersion: 'v1.0',
+      textVersion: 'v1.1',
       declaredAt: now.toISOString(),
       validUntil: validUntil.toISOString(),
       hasFlags,
       confirmed: true,
     };
 
+    const flaggedQuestions = (answers.responses ?? [])
+      .filter((r) => r.answer)
+      .map((r) => r.questionText);
+
+    const newTask = {
+      id: `task-${Date.now()}`,
+      type: hasFlags ? ('health_flag_review' as const) : ('new_health_declaration' as const),
+      title: hasFlags
+        ? `⚠️ דגל בהצהרת בריאות – ${currentUser.name}`
+        : `הצהרת בריאות חדשה – ${currentUser.name}`,
+      subtitle: hasFlags
+        ? answers.notes ||
+          (flaggedQuestions.length > 0
+            ? `סימן "כן" ב: ${flaggedQuestions.join(' · ')}`
+            : 'המתאמן סימן "כן" באחת משאלות הבריאות. לעדכן מאמן לפי הצורך.')
+        : 'המתאמן מילא הצהרת בריאות תקינה (ללא דגלים רפואיים) — תקפה לשנה.',
+      memberId: currentUser.id,
+      status: 'open' as const,
+      createdAt: now.toISOString(),
+    };
+
     setState((prev) => ({
       ...prev,
-      healthDeclarations: [...prev.healthDeclarations, hd],
-      adminTasks: hasFlags
-        ? [
-            {
-              id: `task-${Date.now()}`,
-              type: 'health_flag_review',
-              title: `דגל בהצהרת בריאות – ${currentUser.name}`,
-              subtitle: answers.notes || 'המתאמן סימן "כן" באחת משאלות הבריאות. לעדכן מאמן לפי הצורך.',
-              memberId: currentUser.id,
-              status: 'open',
-              createdAt: now.toISOString(),
-            },
-            ...prev.adminTasks,
-          ]
-        : prev.adminTasks,
+      healthDeclarations: [hd, ...prev.healthDeclarations],
+      adminTasks: [newTask, ...prev.adminTasks],
     }));
     if (API_MODE === 'supabase') {
-      void persistHealthDeclarationLive(currentUser.id, answers, hasFlags);
+      void persistHealthDeclarationLive(currentUser.id, answers, hasFlags, {
+        memberName: currentUser.name,
+        memberEmail: currentUser.email,
+        memberPhone: currentUser.phone,
+        adminAlertEmail: state.settings.texts?.adminAlertEmail || 'wetrail.club@gmail.com',
+      });
     }
     showToast('הצהרת הבריאות נשמרה בהצלחה לשנה הקרובה!');
   };
@@ -1155,13 +1174,19 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const updateSettings = (patch: Partial<WeTrailState['settings']>) => {
+  const updateSettings: WeTrailContextValue['updateSettings'] = (patch) => {
+    const mergedTexts = patch.texts
+      ? ({ ...state.settings.texts, ...patch.texts } as AppTexts)
+      : undefined;
+
     setState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
         ...patch,
-        texts: patch.texts ? { ...prev.settings.texts, ...patch.texts } : prev.settings.texts,
+        texts: patch.texts
+          ? ({ ...prev.settings.texts, ...patch.texts } as AppTexts)
+          : prev.settings.texts,
       },
     }));
     if (API_MODE === 'supabase' && supabase) {
@@ -1177,7 +1202,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
             ? { show_attendee_names: patch.showAttendeeNames }
             : {}),
           ...(patch.websiteUrl !== undefined ? { website_url: patch.websiteUrl } : {}),
-          ...(patch.texts !== undefined ? { texts: patch.texts } : {}),
+          ...(mergedTexts !== undefined ? { texts: mergedTexts } : {}),
         })
         .eq('id', 1);
     }

@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   Globe,
+  HeartPulse,
   ListTodo,
   LogOut,
   MapPin,
@@ -20,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
-import type { ClassSession } from '../../types/wetrail';
+import type { ClassSession, HealthQuestionItem } from '../../types/wetrail';
 import {
   buildWazeNavigationUrl,
   downloadGpxFile,
@@ -59,6 +60,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
     toggleAutomation,
     updateSettings,
     updatePlanUpayMapping,
+    logHealthDeclarationView,
     showToast,
   } = useWeTrail();
 
@@ -67,6 +69,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
+  const [expandedHealthId, setExpandedHealthId] = useState<string | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
   const [websiteUrl, setWebsiteUrl] = useState(state.settings.websiteUrl);
   const [clubAbout, setClubAbout] = useState(state.settings.clubAbout);
@@ -81,6 +84,45 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [plansHeaderText, setPlansHeaderText] = useState(
     state.settings.texts?.plansHeaderText ?? ''
   );
+  const [healthQuestions, setHealthQuestions] = useState<HealthQuestionItem[]>(
+    state.settings.texts?.healthQuestions ?? [
+      { id: 'hq-1', text: 'יש לי מגבלה רפואית שמשפיעה על פעילות גופנית' },
+      { id: 'hq-2', text: 'אני נוטל/ת תרופות באופן קבוע' },
+      { id: 'hq-3', text: 'הרגשתי כאב בחזה או סחרחורת בזמן מאמץ' },
+    ]
+  );
+  const [healthConsentText, setHealthConsentText] = useState(
+    state.settings.texts?.healthConsentText ??
+      'אני מצהיר/ה שהפרטים נכונים, שאני כשיר/ה לפעילות גופנית ושאעדכן על כל שינוי רפואי.'
+  );
+  const [adminAlertEmail, setAdminAlertEmail] = useState(
+    state.settings.texts?.adminAlertEmail ?? 'wetrail.club@gmail.com'
+  );
+
+  useEffect(() => {
+    setClubCutoff(String(state.settings.cancelCutoffHours));
+    setWebsiteUrl(state.settings.websiteUrl);
+    setClubAbout(state.settings.clubAbout);
+    if (state.settings.texts) {
+      if (state.settings.texts.loginTitle !== undefined) setLoginTitle(state.settings.texts.loginTitle);
+      if (state.settings.texts.loginSubtitle !== undefined) setLoginSubtitle(state.settings.texts.loginSubtitle);
+      if (state.settings.texts.homeWelcomeBanner !== undefined)
+        setHomeWelcomeBanner(state.settings.texts.homeWelcomeBanner);
+      if (state.settings.texts.infoShishitrailGuide !== undefined)
+        setInfoShishitrailGuide(state.settings.texts.infoShishitrailGuide);
+      if (state.settings.texts.plansHeaderText !== undefined)
+        setPlansHeaderText(state.settings.texts.plansHeaderText);
+      if (state.settings.texts.healthQuestions && state.settings.texts.healthQuestions.length > 0) {
+        setHealthQuestions(state.settings.texts.healthQuestions);
+      }
+      if (state.settings.texts.healthConsentText !== undefined) {
+        setHealthConsentText(state.settings.texts.healthConsentText);
+      }
+      if (state.settings.texts.adminAlertEmail !== undefined) {
+        setAdminAlertEmail(state.settings.texts.adminAlertEmail);
+      }
+    }
+  }, [state.settings]);
 
   useEffect(() => {
     if (!isAdmin && activeTab !== 'attendance' && activeTab !== 'coach_classes') {
@@ -518,36 +560,174 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         {/* TAB 4: MEMBERS */}
         {isAdmin && activeTab === 'members' ? <MembersTab /> : null}
 
-        {/* TAB 5: ADMIN TASKS (Missing Screen from Spec Section 4) */}
+        {/* TAB 5: ADMIN TASKS & HEALTH DECLARATION ALERTS */}
         {isAdmin && activeTab === 'tasks' ? (
           <>
             <div className="wt-sec">משימות והתראות מנהלת ({openTasksCount} פתוחות)</div>
-            {state.adminTasks.map((task) => (
-              <div key={task.id} className="wt-card">
-                <div className="wt-row">
-                  <div style={{ flex: 1 }}>
-                    <div className="wt-title" style={{ fontSize: 16 }}>
-                      {task.title}
-                    </div>
-                    {task.subtitle ? <div className="wt-meta">{task.subtitle}</div> : null}
-                    {task.dueDate ? (
-                      <div className="wt-meta">יעד לביצוע: {task.dueDate}</div>
-                    ) : null}
-                  </div>
-                  {task.status === 'open' ? (
-                    <button
-                      type="button"
-                      className="wt-btn wt-btn--sm"
-                      onClick={() => completeAdminTask(task.id)}
-                    >
-                      <CheckCircle2 size={14} /> סמן כבוצע
-                    </button>
-                  ) : (
-                    <span className="wt-chip wt-chip--ok">בוצע ✓</span>
-                  )}
+            {state.adminTasks.length === 0 ? (
+              <div className="wt-card">
+                <div className="wt-meta" style={{ marginTop: 0 }}>
+                  אין כרגע משימות פתוחות. בכל פעם שמתאמן חדש ממלא הצהרת בריאות או מבקש ביטול —
+                  תופיע כאן התראה אוטומטית.
                 </div>
               </div>
-            ))}
+            ) : (
+              state.adminTasks.map((task) => {
+                const isHealthFlag = task.type === 'health_flag_review';
+                const isNewHealth = task.type === 'new_health_declaration';
+                return (
+                  <div
+                    key={task.id}
+                    className="wt-card"
+                    style={
+                      isHealthFlag && task.status === 'open'
+                        ? { borderRight: '4px solid #C62828' }
+                        : isNewHealth && task.status === 'open'
+                          ? { borderRight: '4px solid #E4705A' }
+                          : undefined
+                    }
+                  >
+                    <div className="wt-row">
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="wt-title" style={{ fontSize: 16 }}>
+                            {task.title}
+                          </span>
+                          {isHealthFlag ? (
+                            <span className="wt-chip wt-chip--danger">דגל רפואי</span>
+                          ) : isNewHealth ? (
+                            <span className="wt-chip wt-chip--info">הצהרת בריאות</span>
+                          ) : null}
+                        </div>
+                        {task.subtitle ? <div className="wt-meta">{task.subtitle}</div> : null}
+                        <div className="wt-meta">
+                          {new Date(task.createdAt).toLocaleString('he-IL')}
+                          {task.dueDate ? ` · יעד לביצוע: ${task.dueDate}` : ''}
+                        </div>
+                      </div>
+                      {task.status === 'open' ? (
+                        <button
+                          type="button"
+                          className="wt-btn wt-btn--sm"
+                          onClick={() => completeAdminTask(task.id)}
+                        >
+                          <CheckCircle2 size={14} /> סמן כטופל
+                        </button>
+                      ) : (
+                        <span className="wt-chip wt-chip--ok">טופל ✓</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            <div className="wt-sec" style={{ marginTop: 22 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <HeartPulse size={16} color="#E4705A" />
+                הצהרות בריאות שהתקבלו ({state.healthDeclarations.length})
+              </span>
+            </div>
+            {state.healthDeclarations.length === 0 ? (
+              <div className="wt-card">
+                <div className="wt-meta" style={{ marginTop: 0 }}>
+                  עדיין לא התקבלו הצהרות בריאות.
+                </div>
+              </div>
+            ) : (
+              state.healthDeclarations
+                .slice()
+                .sort((a, b) => new Date(b.declaredAt).getTime() - new Date(a.declaredAt).getTime())
+                .map((hd) => {
+                  const member = state.members.find((m) => m.id === hd.memberId);
+                  const isOpen = expandedHealthId === hd.id;
+                  return (
+                    <div
+                      key={hd.id}
+                      className="wt-card"
+                      style={hd.hasFlags ? { borderRight: '4px solid #C62828' } : undefined}
+                    >
+                      <div className="wt-row">
+                        <div style={{ flex: 1 }}>
+                          <div className="wt-title" style={{ fontSize: 16 }}>
+                            {member?.name ?? 'מתאמן/ת'}
+                          </div>
+                          <div className="wt-meta">
+                            נחתם ב-{new Date(hd.declaredAt).toLocaleString('he-IL')} · תקף עד{' '}
+                            {new Date(hd.validUntil).toLocaleDateString('he-IL')}
+                            {member?.phone && !member.phone.startsWith('pending-')
+                              ? ` · ${member.phone}`
+                              : ''}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className={`wt-chip ${hd.hasFlags ? 'wt-chip--danger' : 'wt-chip--ok'}`}>
+                            {hd.hasFlags ? '⚠️ דגל רפואי' : 'תקין ✓'}
+                          </span>
+                          <button
+                            type="button"
+                            className="wt-btn wt-btn--outline wt-btn--sm"
+                            onClick={() => {
+                              if (!isOpen) logHealthDeclarationView(hd.memberId);
+                              setExpandedHealthId(isOpen ? null : hd.id);
+                            }}
+                          >
+                            {isOpen ? 'סגירה' : 'תשובות'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {isOpen ? (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--border)',
+                            fontSize: 13.5,
+                            lineHeight: 1.7,
+                          }}
+                        >
+                          {hd.answers.responses && hd.answers.responses.length > 0 ? (
+                            hd.answers.responses.map((resp, idx) => (
+                              <div key={resp.questionId || idx}>
+                                {idx + 1}. {resp.questionText}:{' '}
+                                <strong style={{ color: resp.answer ? '#C62828' : undefined }}>
+                                  {resp.answer ? 'כן ⚠️' : 'לא'}
+                                </strong>
+                              </div>
+                            ))
+                          ) : (
+                            <>
+                              <div>
+                                מגבלה רפואית: <strong>{hd.answers.medicalCondition ? 'כן ⚠️' : 'לא'}</strong>
+                              </div>
+                              <div>
+                                תרופות קבועות: <strong>{hd.answers.regularMedication ? 'כן ⚠️' : 'לא'}</strong>
+                              </div>
+                              <div>
+                                כאב בחזה / סחרחורת:{' '}
+                                <strong>{hd.answers.chestPainOrDizziness ? 'כן ⚠️' : 'לא'}</strong>
+                              </div>
+                            </>
+                          )}
+                          {hd.answers.notes ? (
+                            <div
+                              style={{
+                                marginTop: 8,
+                                padding: 10,
+                                borderRadius: 10,
+                                background: 'rgba(198,40,40,0.08)',
+                              }}
+                            >
+                              <strong>הערות המתאמן:</strong> {hd.answers.notes}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
+            )}
           </>
         ) : null}
 
@@ -576,6 +756,115 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   </label>
                 </div>
               ))}
+            </div>
+
+            <div className="wt-sec">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <HeartPulse size={16} color="#E4705A" />
+                עריכת שאלות הצהרת בריאות והתראות מנהלת
+              </span>
+            </div>
+            <div className="wt-card">
+              <div className="wt-meta" style={{ marginTop: 0, marginBottom: 12 }}>
+                כאן ניתן להוסיף, לערוך או להסיר שאלות שיופיעו לכל מתאמן בהצהרת הבריאות השנתית
+                (כל שאלה היא מסוג כן / לא, וסימון "כן" מקפיץ אוטומטית דגל אדום למנהלת בלבד).
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {healthQuestions.map((q, idx) => (
+                  <div key={q.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span style={{ fontWeight: 800, fontSize: 13, minWidth: 22 }}>{idx + 1}.</span>
+                    <input
+                      className="wt-input"
+                      style={{ flex: 1, margin: 0 }}
+                      placeholder="הקלידי שאלה להצהרת הבריאות..."
+                      value={q.text}
+                      onChange={(e) =>
+                        setHealthQuestions((prev) =>
+                          prev.map((item) =>
+                            item.id === q.id ? { ...item, text: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    {healthQuestions.length > 1 ? (
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn--danger wt-btn--sm"
+                        title="מחיקת שאלה"
+                        onClick={() =>
+                          setHealthQuestions((prev) => prev.filter((item) => item.id !== q.id))
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="wt-btn wt-btn--outline wt-btn--sm"
+                style={{ marginTop: 10 }}
+                onClick={() =>
+                  setHealthQuestions((prev) => [
+                    ...prev,
+                    { id: `hq-${Date.now()}`, text: '' },
+                  ])
+                }
+              >
+                <Plus size={14} /> הוספת שאלה חדשה
+              </button>
+
+              <label className="wt-label" htmlFor="cms-hd-consent" style={{ marginTop: 14 }}>
+                נוסח ההצהרה הסופי (שליד תיבת האישור)
+              </label>
+              <textarea
+                id="cms-hd-consent"
+                className="wt-textarea"
+                style={{ minHeight: 68 }}
+                value={healthConsentText}
+                onChange={(e) => setHealthConsentText(e.target.value)}
+              />
+
+              <label className="wt-label" htmlFor="cms-alert-email">
+                כתובת מייל לקבלת התראות על הצהרות בריאות והרשמות חדשות
+              </label>
+              <input
+                id="cms-alert-email"
+                type="email"
+                dir="ltr"
+                className="wt-input"
+                placeholder="wetrail.club@gmail.com"
+                value={adminAlertEmail}
+                onChange={(e) => setAdminAlertEmail(e.target.value)}
+              />
+
+              <button
+                type="button"
+                className="wt-btn wt-btn--sm"
+                style={{ marginTop: 14 }}
+                onClick={() => {
+                  const cleanQuestions = healthQuestions
+                    .map((q) => ({ ...q, text: q.text.trim() }))
+                    .filter((q) => q.text.length > 0);
+                  if (cleanQuestions.length === 0) {
+                    showToast('חובה להשאיר לפחות שאלה אחת בהצהרת הבריאות');
+                    return;
+                  }
+                  setHealthQuestions(cleanQuestions);
+                  updateSettings({
+                    texts: {
+                      healthQuestions: cleanQuestions,
+                      healthConsentText: healthConsentText.trim(),
+                      adminAlertEmail: adminAlertEmail.trim() || 'wetrail.club@gmail.com',
+                    },
+                  });
+                }}
+              >
+                שמירת שאלות הצהרת בריאות והתראות
+              </button>
             </div>
 
             <div className="wt-sec">עריכת מלל וטקסטים בעמודי האפליקציה</div>
@@ -781,8 +1070,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
             type="button"
             className={`wt-nav-item ${activeTab === 'tasks' ? 'active' : ''}`}
             onClick={() => setActiveTab('tasks')}
+            style={{ position: 'relative' }}
           >
-            <ListTodo size={19} /> משימות
+            <ListTodo size={19} /> משימות{openTasksCount > 0 ? ` (${openTasksCount})` : ''}
           </button>
           <button
             type="button"
