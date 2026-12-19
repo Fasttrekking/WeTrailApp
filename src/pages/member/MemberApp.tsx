@@ -245,6 +245,22 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
         {/* TAB 1: SCHEDULE (Screens 16 & 17) */}
         {activeTab === 'schedule' ? (
           <>
+            {/* Optional customizable Home Welcome Banner (edited by Admin in Settings) */}
+            {state.settings.texts?.homeWelcomeBanner?.trim() ? (
+              <div
+                className="wt-card"
+                style={{
+                  marginTop: 14,
+                  background: 'var(--wt-coral-soft)',
+                  borderColor: 'var(--wt-coral)',
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
+                  {state.settings.texts.homeWelcomeBanner}
+                </div>
+              </div>
+            ) : null}
+
             {/* Featured Premium Event Hero Card (Screen 17) */}
             {featuredEvent ? (
               <div
@@ -466,7 +482,9 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
         {/* TAB 3: PLANS (Screen 3) */}
         {activeTab === 'plans' ? (
           <>
-            <div className="wt-sec">בחרי מסלול הצטרפות (סליקה מאובטחת ב-UPay)</div>
+            <div className="wt-sec">
+              {state.settings.texts?.plansHeaderText || 'בחרו מסלול הצטרפות (סליקה מאובטחת ב-UPay)'}
+            </div>
             {state.plans
               .filter((p) => p.active)
               .map((plan) => {
@@ -547,12 +565,12 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
               <div className="wt-title" style={{ fontSize: 15 }}>
                 איך עובדת הזכאות לשישיטרייל ואירועי פרימיום?
               </div>
-              <p className="wt-meta" style={{ fontSize: 14 }}>
-                • רוכשי <strong>אירוע פרימיום</strong> בדף הנחיתה באתר או באפליקציה מקבלים
-                אוטומטית <strong>מתנות שישיטרייל</strong> (כרגע 5 אירועי שישיטרייל חופשיים) מיד עם
-                אישור התשלום ב-UPay.
-                <br />• האפליקציה היא הערוץ הבלעדי שבו מקבלים את <strong>נקודת המפגש, ניווט Waze וקובצי ה-GPX</strong>.
-                <br />• ביטול הרשמה לאימון רגיל או שישיטרייל ללא פגיעה במכסה: עד{' '}
+              <p className="wt-meta" style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>
+                {state.settings.texts?.infoShishitrailGuide ||
+                  `רוכשי אירוע פרימיום בדף הנחיתה באתר או באפליקציה מקבלים אוטומטית מתנות שישיטרייל מיד עם אישור התשלום ב-UPay.`}
+              </p>
+              <p className="wt-meta" style={{ fontSize: 13, marginTop: 8 }}>
+                • ביטול הרשמה לאימון רגיל או שישיטרייל ללא פגיעה במכסה: עד{' '}
                 <strong>{state.settings.cancelCutoffHours} שעות</strong> לפני תחילת האימון.
               </p>
             </div>

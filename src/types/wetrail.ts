@@ -238,6 +238,14 @@ export interface AuditLogEntry {
   at: string;
 }
 
+export interface AppTexts {
+  loginTitle: string;
+  loginSubtitle: string;
+  homeWelcomeBanner: string;
+  infoShishitrailGuide: string;
+  plansHeaderText: string;
+}
+
 export interface ClubSettings {
   clubName: string;
   clubTagline: string;
@@ -246,6 +254,7 @@ export interface ClubSettings {
   showAttendeeNames: boolean;
   websiteUrl: string;
   whatsappGroupInvite?: string;
+  texts: AppTexts;
 }
 
 export interface WeTrailState {

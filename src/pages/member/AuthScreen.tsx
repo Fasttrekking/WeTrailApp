@@ -8,6 +8,7 @@ export const AuthScreen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
+  const [isNewMemberMode, setIsNewMemberMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [otpCode, setOtpCode] = useState('');
@@ -16,9 +17,13 @@ export const AuthScreen: React.FC = () => {
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (isNewMemberMode && !name.trim()) {
+      setError('נא להזין שם מלא להרשמת מנוי חדש');
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await requestEmailOtp(email, phone, name);
+      const res = await requestEmailOtp(email, phone, isNewMemberMode ? name : undefined);
       if (!res.ok) {
         setError(res.error || 'שגיאה בשליחת הקוד');
         return;
@@ -177,20 +182,41 @@ export const AuthScreen: React.FC = () => {
         />
       </div>
 
-      <div style={{ marginTop: 36 }}>
+      <div style={{ marginTop: 32 }}>
         <h1 className="wt-h1" style={{ fontSize: 23, fontWeight: 800 }}>
-          נעים להכיר. כניסה מאומתת למועדון
+          {isNewMemberMode
+            ? 'הצטרפות כמנוי חדש ל-WeTrail'
+            : state.settings.texts?.loginTitle || 'נעים להכיר. כניסה למועדון WeTrail'}
         </h1>
         <p style={{ color: '#CFCBEA', fontSize: 14, marginTop: 8, lineHeight: 1.55 }}>
-          כדי לצפות בלוח האימונים, במתנות שישיטרייל, במיקומים ובקובצי ה-GPX — יש להזדהות עם
-          <strong> מייל (קוד OTP) ומספר טלפון</strong>. בכל כניסה המערכת בודקת בזמן אמת את סטטוס המנוי שלך.
+          {isNewMemberMode
+            ? 'הזינו שם מלא, אימייל וטלפון — נשלח אליכם קוד אימות למייל ותועברו להצהרת בריאות קצרה.'
+            : state.settings.texts?.loginSubtitle ||
+              'כדי לצפות בלוח האימונים, במתנות שישיטרייל, במיקומים ובקובצי ה-GPX — התחברו עם מייל וטלפון.'}
         </p>
       </div>
 
       <form onSubmit={handleSendOtp} style={{ marginTop: 16 }}>
+        {isNewMemberMode ? (
+          <>
+            <label className="wt-label" htmlFor="auth-name">
+              שם מלא (חובה למנוי חדש)
+            </label>
+            <input
+              id="auth-name"
+              type="text"
+              required
+              className="wt-input"
+              placeholder="למשל: דנה ישראלי"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </>
+        ) : null}
+
         <label className="wt-label" htmlFor="auth-email">
           <Mail size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-          כתובת מייל (לקבלת קוד אימות OTP וזיהוי מול UPay)
+          כתובת אימייל
         </label>
         <input
           id="auth-email"
@@ -205,7 +231,7 @@ export const AuthScreen: React.FC = () => {
 
         <label className="wt-label" htmlFor="auth-phone">
           <Phone size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-          מספר טלפון נייד (חובה)
+          מספר טלפון נייד
         </label>
         <input
           id="auth-phone"
@@ -218,18 +244,6 @@ export const AuthScreen: React.FC = () => {
           onChange={(e) => setPhone(e.target.value)}
         />
 
-        <label className="wt-label" htmlFor="auth-name">
-          שם מלא (למצטרפים חדשים)
-        </label>
-        <input
-          id="auth-name"
-          type="text"
-          className="wt-input"
-          placeholder="למשל: דנה ישראלי"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-
         {error ? (
           <div style={{ color: '#fca5a5', fontSize: 13, marginTop: 10, fontWeight: 600 }}>
             {error}
@@ -238,8 +252,36 @@ export const AuthScreen: React.FC = () => {
 
         <button type="submit" className="wt-btn" style={{ marginTop: 22 }} disabled={submitting}>
           <ShieldCheck size={18} />
-          {submitting ? 'שולח קוד למייל...' : 'שלחו לי קוד אימות למייל'}
+          {submitting
+            ? 'שולח קוד אימות למייל...'
+            : isNewMemberMode
+              ? 'הרשמה וקבלת קוד אימות (OTP)'
+              : 'התחברות לקבלת קוד אימות (OTP)'}
         </button>
+
+        {/* New Member / Existing Member toggle link right under the button */}
+        <div style={{ textAlign: 'center', marginTop: 16 }}>
+          <button
+            type="button"
+            onClick={() => {
+              setIsNewMemberMode((v) => !v);
+              setError(null);
+            }}
+            style={{
+              background: 'none',
+              border: 0,
+              color: '#E4705A',
+              fontSize: 14,
+              fontWeight: 700,
+              textDecoration: 'underline',
+              padding: '4px 8px',
+            }}
+          >
+            {isNewMemberMode
+              ? 'כבר רשומים במועדון? חזרה להתחברות'
+              : 'מנוי חדש? לחצו כאן להרשמה'}
+          </button>
+        </div>
 
         <div
           style={{

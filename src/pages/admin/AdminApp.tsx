@@ -68,6 +68,18 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
   const [websiteUrl, setWebsiteUrl] = useState(state.settings.websiteUrl);
+  const [clubAbout, setClubAbout] = useState(state.settings.clubAbout);
+  const [loginTitle, setLoginTitle] = useState(state.settings.texts?.loginTitle ?? '');
+  const [loginSubtitle, setLoginSubtitle] = useState(state.settings.texts?.loginSubtitle ?? '');
+  const [homeWelcomeBanner, setHomeWelcomeBanner] = useState(
+    state.settings.texts?.homeWelcomeBanner ?? ''
+  );
+  const [infoShishitrailGuide, setInfoShishitrailGuide] = useState(
+    state.settings.texts?.infoShishitrailGuide ?? ''
+  );
+  const [plansHeaderText, setPlansHeaderText] = useState(
+    state.settings.texts?.plansHeaderText ?? ''
+  );
 
   useEffect(() => {
     if (!isAdmin && activeTab !== 'attendance' && activeTab !== 'coach_classes') {
@@ -537,6 +549,101 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   </label>
                 </div>
               ))}
+            </div>
+
+            <div className="wt-sec">עריכת מלל וטקסטים בעמודי האפליקציה</div>
+            <div className="wt-card">
+              <div className="wt-meta" style={{ marginTop: 0, marginBottom: 10 }}>
+                כאן ניתן לעדכן בכל רגע את המלל שמופיע למתאמנים בדף הבית, בעמוד ההתחברות, בעמוד
+                המידע הכללי ובעמוד המנויים — בלי לגעת בקוד.
+              </div>
+
+              <label className="wt-label" htmlFor="cms-home">
+                הודעת פתיחה / באנר בדף הבית (מעל לוח האימונים — השאירי ריק להסתרה)
+              </label>
+              <textarea
+                id="cms-home"
+                className="wt-textarea"
+                style={{ minHeight: 68 }}
+                placeholder="למשל: ברוכים הבאים לעונת החורף של WeTrail! ההרשמה לשישיטרייל פתוחה 🏃‍♂️"
+                value={homeWelcomeBanner}
+                onChange={(e) => setHomeWelcomeBanner(e.target.value)}
+              />
+
+              <label className="wt-label" htmlFor="cms-about">
+                עמוד "מידע כללי" · על מועדון WeTrail
+              </label>
+              <textarea
+                id="cms-about"
+                className="wt-textarea"
+                value={clubAbout}
+                onChange={(e) => setClubAbout(e.target.value)}
+              />
+
+              <label className="wt-label" htmlFor="cms-shishi">
+                עמוד "מידע כללי" · הסבר על שישיטרייל ואירועי פרימיום
+              </label>
+              <textarea
+                id="cms-shishi"
+                className="wt-textarea"
+                value={infoShishitrailGuide}
+                onChange={(e) => setInfoShishitrailGuide(e.target.value)}
+              />
+
+              <label className="wt-label" htmlFor="cms-plans">
+                עמוד "מנויים" · כותרת מעל המסלולים
+              </label>
+              <input
+                id="cms-plans"
+                className="wt-input"
+                value={plansHeaderText}
+                onChange={(e) => setPlansHeaderText(e.target.value)}
+              />
+
+              <div className="wt-grid-2">
+                <div>
+                  <label className="wt-label" htmlFor="cms-login-t">
+                    עמוד התחברות · כותרת
+                  </label>
+                  <input
+                    id="cms-login-t"
+                    className="wt-input"
+                    value={loginTitle}
+                    onChange={(e) => setLoginTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="wt-label" htmlFor="cms-login-s">
+                    עמוד התחברות · טקסט הסבר
+                  </label>
+                  <input
+                    id="cms-login-s"
+                    className="wt-input"
+                    value={loginSubtitle}
+                    onChange={(e) => setLoginSubtitle(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="wt-btn wt-btn--sm"
+                style={{ marginTop: 14 }}
+                onClick={() =>
+                  updateSettings({
+                    clubAbout: clubAbout.trim(),
+                    texts: {
+                      loginTitle: loginTitle.trim(),
+                      loginSubtitle: loginSubtitle.trim(),
+                      homeWelcomeBanner: homeWelcomeBanner.trim(),
+                      infoShishitrailGuide: infoShishitrailGuide.trim(),
+                      plansHeaderText: plansHeaderText.trim(),
+                    },
+                  })
+                }
+              >
+                שמירת טקסטים באפליקציה
+              </button>
             </div>
 
             <div className="wt-sec">הגדרות מועדון וסנכרון WordPress</div>

@@ -156,6 +156,37 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [toast, setToast] = useState<string | null>(null);
 
+  // Load public settings/texts even before login (for custom Login screen copy)
+  useEffect(() => {
+    if (API_MODE !== 'supabase' || !supabase) return;
+    supabase
+      .from('settings')
+      .select('club_name, club_about, website_url, cancel_cutoff_hours, show_attendee_names, texts')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            clubName: data.club_name ?? prev.settings.clubName,
+            clubAbout: data.club_about ?? prev.settings.clubAbout,
+            websiteUrl: data.website_url ?? prev.settings.websiteUrl,
+            cancelCutoffHours: data.cancel_cutoff_hours ?? prev.settings.cancelCutoffHours,
+            showAttendeeNames:
+              data.show_attendee_names !== undefined
+                ? Boolean(data.show_attendee_names)
+                : prev.settings.showAttendeeNames,
+            texts:
+              data.texts && typeof data.texts === 'object'
+                ? { ...prev.settings.texts, ...(data.texts as any) }
+                : prev.settings.texts,
+          },
+        }));
+      });
+  }, []);
+
   // Sync with real Supabase Auth & Database when VITE_API_MODE=supabase
   useEffect(() => {
     if (API_MODE !== 'supabase' || !supabase) return;
@@ -1096,12 +1127,20 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateSettings = (patch: Partial<WeTrailState['settings']>) => {
-    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        ...patch,
+        texts: patch.texts ? { ...prev.settings.texts, ...patch.texts } : prev.settings.texts,
+      },
+    }));
     if (API_MODE === 'supabase' && supabase) {
       void supabase
         .from('settings')
         .update({
           ...(patch.clubName !== undefined ? { club_name: patch.clubName } : {}),
+          ...(patch.clubAbout !== undefined ? { club_about: patch.clubAbout } : {}),
           ...(patch.cancelCutoffHours !== undefined
             ? { cancel_cutoff_hours: patch.cancelCutoffHours }
             : {}),
@@ -1109,10 +1148,11 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
             ? { show_attendee_names: patch.showAttendeeNames }
             : {}),
           ...(patch.websiteUrl !== undefined ? { website_url: patch.websiteUrl } : {}),
+          ...(patch.texts !== undefined ? { texts: patch.texts } : {}),
         })
         .eq('id', 1);
     }
-    showToast('הגדרות המועדון נשמרו');
+    showToast('הגדרות וטקסטים נשמרו בהצלחה!');
   };
 
   const updatePlanUpayMapping = (planId: string, upayPaymentUrl: string, upayProductCode: string) => {

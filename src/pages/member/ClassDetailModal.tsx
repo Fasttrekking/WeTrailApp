@@ -149,12 +149,12 @@ export const ClassDetailModal: React.FC<Props> = ({
             </div>
           ) : null}
 
-          {/* GATED LOGISTICS: Meeting Point + Waze + GPX */}
+          {/* GATED LOGISTICS: Meeting Point + Waze (GPX lives exclusively under each Route Group below!) */}
           <div className="wt-card">
             <div className="wt-row" style={{ marginBottom: 8 }}>
               <span className="wt-title" style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <MapPin size={16} color="#E4705A" />
-                נקודת מפגש, Waze ומסלול GPX
+                נקודת מפגש וניווט (Waze)
               </span>
               {cls.isEntitled && cls.isLocationReleased ? (
                 <span className="wt-chip wt-chip--ok">פתוח למנויים/זכאים</span>
@@ -187,7 +187,8 @@ export const ClassDetailModal: React.FC<Props> = ({
                   })()}
                 </div>
 
-                {cls.gpxFiles.length > 0 ? (
+                {/* Only show legacy standalone gpxFiles if there are NO structured routeGroups */}
+                {cls.gpxFiles.length > 0 && (!cls.routeGroups || cls.routeGroups.length === 0) ? (
                   <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--wt-border)' }}>
                     <div className="wt-meta" style={{ marginTop: 0, marginBottom: 8, fontWeight: 700 }}>
                       קובצי מסלול (GPX) להורדה:

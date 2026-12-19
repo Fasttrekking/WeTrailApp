@@ -34,6 +34,15 @@ export function createInitialSeedState(): WeTrailState {
       cancelCutoffHours: 12,
       showAttendeeNames: false,
       websiteUrl: 'https://wetrail.co.il',
+      texts: {
+        loginTitle: 'נעים להכיר. כניסה למועדון WeTrail',
+        loginSubtitle:
+          'כדי לצפות בלוח האימונים, במתנות שישיטרייל, במיקומים ובקובצי ה-GPX — התחברו עם מייל וטלפון.',
+        homeWelcomeBanner: '',
+        infoShishitrailGuide:
+          'רוכשי אירוע פרימיום בדף הנחיתה באתר או באפליקציה מקבלים אוטומטית מתנות שישיטרייל מיד עם אישור התשלום ב-UPay. האפליקציה היא הערוץ הבלעדי שבו מקבלים את נקודת המפגש, ניווט Waze, AllTrails וקובצי ה-GPX.',
+        plansHeaderText: 'בחרו מסלול הצטרפות (סליקה מאובטחת ב-UPay)',
+      },
     },
     members: [
       {
@@ -352,10 +361,7 @@ export function createInitialSeedState(): WeTrailState {
           'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
         meetingPoint: 'חניון הסטף העליון (ליד עמדת הקפה)',
         wazeUrl: 'https://waze.com/ul?q=%D7%97%D7%A0%D7%99%D7%95%D7%9F%20%D7%94%D7%A1%D7%98%D7%A3%20%D7%94%D7%A2%D7%9C%D7%99%D7%95%D7%9F',
-        gpxFiles: [
-          { id: 'gpx-shishi-10', name: 'shishitrail-sataf-10k.gpx', distanceKm: 10.2, content: SAMPLE_GPX },
-          { id: 'gpx-shishi-16', name: 'shishitrail-sataf-16k.gpx', distanceKm: 16.5, content: SAMPLE_GPX },
-        ],
+        gpxFiles: [],
         routeGroups: [
           {
             id: 'fasttrekking',

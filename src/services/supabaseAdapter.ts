@@ -378,13 +378,18 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
   }));
 
   const s = settingsRes.data;
+  const savedTexts = s?.texts && typeof s.texts === 'object' ? s.texts : {};
   const settings: ClubSettings = {
     clubName: s?.club_name ?? fallback.settings.clubName,
     clubTagline: fallback.settings.clubTagline,
-    clubAbout: fallback.settings.clubAbout,
+    clubAbout: s?.club_about ?? fallback.settings.clubAbout,
     cancelCutoffHours: s?.cancel_cutoff_hours ?? 12,
     showAttendeeNames: Boolean(s?.show_attendee_names),
     websiteUrl: s?.website_url ?? fallback.settings.websiteUrl,
+    texts: {
+      ...fallback.settings.texts,
+      ...savedTexts,
+    },
   };
 
   return {
