@@ -159,38 +159,48 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Load public settings/texts even before login (for custom Login screen copy)
   useEffect(() => {
     if (API_MODE !== 'supabase' || !supabase) return;
-    supabase
-      .from('settings')
-      .select('club_name, club_about, website_url, cancel_cutoff_hours, show_attendee_names, texts')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!data) return;
-        setState((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            clubName: data.club_name ?? prev.settings.clubName,
-            clubAbout: data.club_about ?? prev.settings.clubAbout,
-            websiteUrl: data.website_url ?? prev.settings.websiteUrl,
-            cancelCutoffHours: data.cancel_cutoff_hours ?? prev.settings.cancelCutoffHours,
-            showAttendeeNames:
-              data.show_attendee_names !== undefined
-                ? Boolean(data.show_attendee_names)
-                : prev.settings.showAttendeeNames,
-            texts:
-              data.texts && typeof data.texts === 'object'
-                ? { ...prev.settings.texts, ...(data.texts as any) }
-                : prev.settings.texts,
-          },
-        }));
-      });
+    const timer = window.setTimeout(() => {
+      if (!supabase) return;
+      void supabase
+        .from('settings')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!data) return;
+          setState((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              clubName: data.club_name ?? prev.settings.clubName,
+              clubAbout: data.club_about ?? prev.settings.clubAbout,
+              websiteUrl: data.website_url ?? prev.settings.websiteUrl,
+              cancelCutoffHours: data.cancel_cutoff_hours ?? prev.settings.cancelCutoffHours,
+              showAttendeeNames:
+                data.show_attendee_names !== undefined
+                  ? Boolean(data.show_attendee_names)
+                  : prev.settings.showAttendeeNames,
+              texts:
+                data.texts && typeof data.texts === 'object'
+                  ? { ...prev.settings.texts, ...(data.texts as any) }
+                  : prev.settings.texts,
+            },
+          }));
+        });
+    }, 50);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Sync with real Supabase Auth & Database when VITE_API_MODE=supabase
   useEffect(() => {
     if (API_MODE !== 'supabase' || !supabase) return;
     let active = true;
+    let inFlight = false;
+
+    // Safety fallback: never let loading splash hang forever on slow mobile networks
+    const safetyTimer = window.setTimeout(() => {
+      if (active) setIsLiveSyncing(false);
+    }, 7000);
 
     const refresh = async (uid: string | null, email?: string) => {
       if (!active) return;
@@ -199,6 +209,8 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setIsLiveSyncing(false);
         return;
       }
+      if (inFlight) return;
+      inFlight = true;
       setIsLiveSyncing(true);
       try {
         // If user just returned via Supabase Magic Link, auto-create their member profile with stored phone/name
@@ -226,20 +238,37 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       } catch (err) {
         console.error('Supabase sync error:', err);
       } finally {
+        inFlight = false;
         if (active) setIsLiveSyncing(false);
       }
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      refresh(data.session?.user?.id ?? null, data.session?.user?.email ?? undefined);
+    // CRITICAL: Defer DB calls outside onAuthStateChange via setTimeout(0)
+    // to prevent @supabase/supabase-js v2 Navigator Lock deadlock!
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user?.id ?? null;
+      const email = session?.user?.email ?? undefined;
+      window.setTimeout(() => {
+        void refresh(uid, email);
+      }, 0);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      refresh(session?.user?.id ?? null, session?.user?.email ?? undefined);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        const uid = data.session?.user?.id ?? null;
+        const email = data.session?.user?.email ?? undefined;
+        window.setTimeout(() => {
+          void refresh(uid, email);
+        }, 0);
+      })
+      .catch(() => {
+        if (active) setIsLiveSyncing(false);
+      });
 
     return () => {
       active = false;
+      window.clearTimeout(safetyTimer);
       sub.subscription.unsubscribe();
     };
   }, []);

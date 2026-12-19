@@ -1,10 +1,6 @@
-const CACHE_NAME = 'wetrail-shell-v1';
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icons/wetrail-icon.svg'];
+const CACHE_NAME = 'wetrail-shell-v2';
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_URLS)).catch(() => undefined)
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -17,12 +13,10 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Always pass requests straight to network so new Vercel deploys never collide with stale HTML/JS
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  // Always fetch fresh network for live entitlement checks; fallback to shell offline
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request).then((res) => res || caches.match('/')))
-  );
+  event.respondWith(fetch(event.request));
 });

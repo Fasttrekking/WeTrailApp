@@ -8,6 +8,44 @@ import { MemberApp } from './pages/member/MemberApp';
 import { AdminApp } from './pages/admin/AdminApp';
 import { getMemberHealthDeclaration } from './services/wetrailEngine';
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'שגיאה זמנית בטעינת המסך' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          className="wt-auth-screen"
+          style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 16 }}
+        >
+          <img src="/icons/wetrail-logo.png" alt="WeTrail" style={{ height: 52 }} />
+          <div style={{ fontSize: 18, fontWeight: 800 }}>משהו נתקע רגע בטעינה</div>
+          <div style={{ color: '#CFCBEA', fontSize: 13 }}>{this.state.message}</div>
+          <button
+            type="button"
+            className="wt-btn"
+            style={{ maxWidth: 260 }}
+            onClick={() => window.location.reload()}
+          >
+            רענון אפליקציה
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const WeTrailRouter: React.FC = () => {
   const { state, currentUser, isLiveSyncing, toast } = useWeTrail();
   const [viewMode, setViewMode] = useState<'member' | 'admin'>('member');
@@ -77,9 +115,11 @@ const WeTrailRouter: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <WeTrailProvider>
-      <WeTrailRouter />
-    </WeTrailProvider>
+    <AppErrorBoundary>
+      <WeTrailProvider>
+        <WeTrailRouter />
+      </WeTrailProvider>
+    </AppErrorBoundary>
   );
 };
 
