@@ -427,22 +427,43 @@ export async function persistHealthDeclarationLive(
     confirmed: true,
   });
 
-  // Best-effort email notification to admin via Edge Function (gracefully ignored if not deployed yet)
-  if (meta?.adminAlertEmail) {
-    client.functions
-      .invoke('notify-admin', {
-        body: {
-          event: 'health_declaration',
-          toEmail: meta.adminAlertEmail,
-          memberId,
-          memberName: meta.memberName,
-          memberEmail: meta.memberEmail,
-          memberPhone: meta.memberPhone,
-          hasFlags,
-          answers,
-        },
-      })
-      .catch(() => undefined);
+  // Best-effort email notification to admin via Vercel Serverless API (/api/notify-admin)
+  const targetEmail = meta?.adminAlertEmail || 'wetrail.club@gmail.com';
+  fetch('/api/notify-admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      event: 'health_declaration',
+      toEmail: targetEmail,
+      memberId,
+      memberName: meta?.memberName,
+      memberEmail: meta?.memberEmail,
+      memberPhone: meta?.memberPhone,
+      hasFlags,
+      answers,
+    }),
+  }).catch(() => undefined);
+}
+
+export async function sendTestAdminAlertEmail(
+  toEmail: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/notify-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event: 'test_alert',
+        toEmail: toEmail.trim() || 'wetrail.club@gmail.com',
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'שליחת מייל הבדיקה נכשלה' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'שגיאת תקשורת בשרת' };
   }
 }
 

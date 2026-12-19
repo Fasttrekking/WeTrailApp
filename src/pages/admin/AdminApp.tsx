@@ -34,6 +34,7 @@ import { EventEditorModal } from './EventEditorModal';
 import { AttendanceTab } from './AttendanceTab';
 import { MembersTab } from './MembersTab';
 import { ReportsTab } from './ReportsTab';
+import { sendTestAdminAlertEmail } from '../../services/supabaseAdapter';
 
 type AdminTab =
   | 'classes'
@@ -98,6 +99,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [adminAlertEmail, setAdminAlertEmail] = useState(
     state.settings.texts?.adminAlertEmail ?? 'wetrail.club@gmail.com'
   );
+  const [isTestingAlertEmail, setIsTestingAlertEmail] = useState(false);
 
   useEffect(() => {
     setClubCutoff(String(state.settings.cancelCutoffHours));
@@ -841,30 +843,49 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                 onChange={(e) => setAdminAlertEmail(e.target.value)}
               />
 
-              <button
-                type="button"
-                className="wt-btn wt-btn--sm"
-                style={{ marginTop: 14 }}
-                onClick={() => {
-                  const cleanQuestions = healthQuestions
-                    .map((q) => ({ ...q, text: q.text.trim() }))
-                    .filter((q) => q.text.length > 0);
-                  if (cleanQuestions.length === 0) {
-                    showToast('חובה להשאיר לפחות שאלה אחת בהצהרת הבריאות');
-                    return;
-                  }
-                  setHealthQuestions(cleanQuestions);
-                  updateSettings({
-                    texts: {
-                      healthQuestions: cleanQuestions,
-                      healthConsentText: healthConsentText.trim(),
-                      adminAlertEmail: adminAlertEmail.trim() || 'wetrail.club@gmail.com',
-                    },
-                  });
-                }}
-              >
-                שמירת שאלות הצהרת בריאות והתראות
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--sm"
+                  onClick={() => {
+                    const cleanQuestions = healthQuestions
+                      .map((q) => ({ ...q, text: q.text.trim() }))
+                      .filter((q) => q.text.length > 0);
+                    if (cleanQuestions.length === 0) {
+                      showToast('חובה להשאיר לפחות שאלה אחת בהצהרת הבריאות');
+                      return;
+                    }
+                    setHealthQuestions(cleanQuestions);
+                    updateSettings({
+                      texts: {
+                        healthQuestions: cleanQuestions,
+                        healthConsentText: healthConsentText.trim(),
+                        adminAlertEmail: adminAlertEmail.trim() || 'wetrail.club@gmail.com',
+                      },
+                    });
+                  }}
+                >
+                  שמירת שאלות הצהרת בריאות והתראות
+                </button>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--outline wt-btn--sm"
+                  disabled={isTestingAlertEmail}
+                  onClick={async () => {
+                    setIsTestingAlertEmail(true);
+                    const target = adminAlertEmail.trim() || 'wetrail.club@gmail.com';
+                    const res = await sendTestAdminAlertEmail(target);
+                    setIsTestingAlertEmail(false);
+                    if (res.ok) {
+                      showToast(`מייל בדיקה נשלח בהצלחה אל ${target}!`);
+                    } else {
+                      showToast(res.error || 'שליחת מייל הבדיקה נכשלה');
+                    }
+                  }}
+                >
+                  {isTestingAlertEmail ? 'שולח מייל בדיקה...' : '📧 שליחת מייל בדיקה עכשיו'}
+                </button>
+              </div>
             </div>
 
             <div className="wt-sec">עריכת מלל וטקסטים בעמודי האפליקציה</div>

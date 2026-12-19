@@ -82,14 +82,25 @@ export const ClassDetailModal: React.FC<Props> = ({
 
   return (
     <div className="wt-modal-backdrop" onClick={onClose}>
-      <div className="wt-modal" style={{ padding: 0, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="wt-modal"
+        style={{
+          padding: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          maxHeight: '92dvh',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header (Screens 2, 19, 20) */}
         <div
           style={{
             background: '#110840',
             color: '#fff',
-            padding: '20px 20px 18px',
+            padding: '18px 18px 16px',
             position: 'relative',
+            flexShrink: 0,
           }}
         >
           <div className="wt-row" style={{ marginBottom: 10 }}>
@@ -133,7 +144,15 @@ export const ClassDetailModal: React.FC<Props> = ({
           </div>
         </div>
 
-        <div style={{ padding: 16, maxHeight: '68dvh', overflowY: 'auto' }}>
+        <div
+          style={{
+            padding: 16,
+            flex: '1 1 auto',
+            minHeight: 0,
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
           {cls.coverImageUrl ? (
             <img src={cls.coverImageUrl} alt={cls.title} className="wt-cover" />
           ) : null}
@@ -384,10 +403,11 @@ export const ClassDetailModal: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Sticky Footer CTA */}
+        {/* Sticky Footer CTA — always pinned and visible on iOS/Android */}
         <div
           style={{
-            padding: '12px 16px 18px',
+            flexShrink: 0,
+            padding: '12px 16px calc(16px + env(safe-area-inset-bottom))',
             borderTop: '1px solid var(--wt-coral-border)',
             background: 'var(--wt-bg)',
           }}
