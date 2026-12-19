@@ -739,27 +739,6 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         {/* TAB 7: AUTOMATIONS & SETTINGS (Screen 13 + Club Settings + Audit Log) */}
         {isAdmin && activeTab === 'settings' ? (
           <>
-            <div className="wt-sec">הודעות אוטומטיות</div>
-            <div className="wt-admin-cols">
-              {state.automations.map((aut) => (
-                <div key={aut.id} className="wt-card">
-                  <label className="wt-check-row" style={{ justifyContent: 'space-between', cursor: 'pointer' }}>
-                    <div>
-                      <div className="wt-title" style={{ fontSize: 15 }}>
-                        {aut.name}
-                      </div>
-                      <div className="wt-meta">{aut.description}</div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={aut.active}
-                      onChange={() => toggleAutomation(aut.id)}
-                    />
-                  </label>
-                </div>
-              ))}
-            </div>
-
             <div className="wt-sec">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <HeartPulse size={16} color="#E4705A" />
@@ -886,6 +865,27 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   {isTestingAlertEmail ? 'שולח מייל בדיקה...' : '📧 שליחת מייל בדיקה עכשיו'}
                 </button>
               </div>
+            </div>
+
+            <div className="wt-sec">הודעות אוטומטיות</div>
+            <div className="wt-admin-cols">
+              {state.automations.map((aut) => (
+                <div key={aut.id} className="wt-card">
+                  <label className="wt-check-row" style={{ justifyContent: 'space-between', cursor: 'pointer' }}>
+                    <div>
+                      <div className="wt-title" style={{ fontSize: 15 }}>
+                        {aut.name}
+                      </div>
+                      <div className="wt-meta">{aut.description}</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={aut.active}
+                      onChange={() => toggleAutomation(aut.id)}
+                    />
+                  </label>
+                </div>
+              ))}
             </div>
 
             <div className="wt-sec">עריכת מלל וטקסטים בעמודי האפליקציה</div>
