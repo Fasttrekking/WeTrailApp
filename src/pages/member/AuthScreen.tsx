@@ -255,8 +255,8 @@ export const AuthScreen: React.FC = () => {
           {submitting
             ? 'שולח קוד אימות למייל...'
             : isNewMemberMode
-              ? 'הרשמה וקבלת קוד אימות (OTP)'
-              : 'התחברות לקבלת קוד אימות (OTP)'}
+              ? 'הרשמה וקבלת קוד אימות'
+              : 'התחברות לקבלת קוד אימות'}
         </button>
 
         {/* New Member / Existing Member toggle link right under the button */}
