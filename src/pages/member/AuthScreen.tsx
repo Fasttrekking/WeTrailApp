@@ -4,25 +4,54 @@ import { useWeTrail } from '../../context/WeTrailContext';
 import { API_MODE } from '../../services/supabaseClient';
 
 export const AuthScreen: React.FC = () => {
-  const { pendingOtp, requestEmailOtp, verifyEmailOtp, cancelPendingOtp, state } = useWeTrail();
+  const { pendingOtp, checkMemberExists, requestEmailOtp, verifyEmailOtp, cancelPendingOtp, state } =
+    useWeTrail();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [isNewMemberMode, setIsNewMemberMode] = useState(false);
+  const [newMemberNotice, setNewMemberNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const otpInputRef = useRef<HTMLInputElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (isNewMemberMode && !name.trim()) {
-      setError('נא להזין שם מלא להרשמת מנוי חדש');
+    setNewMemberNotice(null);
+
+    if (!email.trim() || !email.includes('@')) {
+      setError('נא להזין כתובת אימייל תקינה');
       return;
     }
+    const cleanPhoneDigits = phone.replace(/\D/g, '');
+    if (cleanPhoneDigits.length < 9) {
+      setError('חובה להזין מספר טלפון נייד תקין');
+      return;
+    }
+
+    if (isNewMemberMode && !name.trim()) {
+      setError('נא להזין שם מלא להרשמת מתאמן חדש');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      // If user is on the regular login screen, check if they exist in the club first
+      if (!isNewMemberMode) {
+        const exists = await checkMemberExists(email, phone);
+        if (exists === false) {
+          setIsNewMemberMode(true);
+          setNewMemberNotice(
+            'לא מצאנו אותך עדיין במועדון — העברנו אותך אוטומטית להרשמת מתאמן חדש! מלא/י שם מלא ונמשיך.'
+          );
+          window.setTimeout(() => nameInputRef.current?.focus(), 80);
+          return;
+        }
+      }
+
       const res = await requestEmailOtp(email, phone, isNewMemberMode ? name : undefined);
       if (!res.ok) {
         setError(res.error || 'שגיאה בשליחת הקוד');
@@ -197,12 +226,31 @@ export const AuthScreen: React.FC = () => {
       </div>
 
       <form onSubmit={handleSendOtp} style={{ marginTop: 16 }}>
+        {newMemberNotice ? (
+          <div
+            style={{
+              marginBottom: 14,
+              padding: '10px 12px',
+              borderRadius: 12,
+              background: 'rgba(228,112,90,0.18)',
+              border: '1px solid rgba(228,112,90,0.55)',
+              color: '#FCE9C8',
+              fontSize: 13,
+              fontWeight: 700,
+              lineHeight: 1.45,
+            }}
+          >
+            {newMemberNotice}
+          </div>
+        ) : null}
+
         {isNewMemberMode ? (
           <>
             <label className="wt-label" htmlFor="auth-name">
-              שם מלא (חובה למנוי חדש)
+              שם מלא (חובה למתאמן חדש)
             </label>
             <input
+              ref={nameInputRef}
               id="auth-name"
               type="text"
               required
@@ -265,6 +313,7 @@ export const AuthScreen: React.FC = () => {
             type="button"
             onClick={() => {
               setIsNewMemberMode((v) => !v);
+              setNewMemberNotice(null);
               setError(null);
             }}
             style={{

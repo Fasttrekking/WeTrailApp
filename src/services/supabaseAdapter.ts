@@ -27,6 +27,27 @@ function assertClient() {
   return supabase;
 }
 
+export async function checkSupabaseMemberExists(
+  email: string,
+  phone: string
+): Promise<boolean | null> {
+  try {
+    const client = assertClient();
+    const { data, error } = await client.rpc('check_member_exists', {
+      p_email: email.trim().toLowerCase(),
+      p_phone: phone.trim(),
+    });
+    if (error) {
+      // If migration 005 hasn't been run yet, return null to gracefully proceed
+      console.warn('check_member_exists RPC unavailable:', error.message);
+      return null;
+    }
+    return Boolean(data);
+  } catch {
+    return null;
+  }
+}
+
 export async function sendSupabaseEmailOtp(email: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const client = assertClient();
@@ -84,13 +105,13 @@ export async function ensureSupabaseMemberProfile(params: {
       status: 'active',
       joined_via: 'app',
     });
-    // Fallback if phone uniqueness collided
+    // Fallback if phone uniqueness collided (never append random suffixes onto a real phone!)
     if (error) {
       await client.from('members').upsert(
         {
           id: params.userId,
           email: cleanEmail,
-          phone: `${params.phone?.trim() || '050'}-${params.userId.slice(0, 4)}`,
+          phone: `pending-${params.userId.slice(0, 8)}`,
           name: params.name?.trim() || cleanEmail.split('@')[0],
           role: 'member',
           status: 'active',

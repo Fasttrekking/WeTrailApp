@@ -28,11 +28,16 @@ export const MemberOnboardingScreen: React.FC<Props> = ({ onComplete }) => {
     currentUser?.lastName ||
     (existingParts.length > 1 ? existingParts.slice(1).join(' ') : '');
 
+  const cleanInitialPhone = (raw?: string): string => {
+    if (!raw || raw.startsWith('pending-')) return '';
+    // Strip any legacy random suffix like "0522459690-8-8a51" or "0522459690-8a51"
+    const stripped = raw.trim().replace(/-[0-9a-f]{1,8}(-[0-9a-f]{1,8})?$/i, '');
+    return stripped.replace(/[^0-9-]/g, '');
+  };
+
   const [firstName, setFirstName] = useState(guessedFirst);
   const [lastName, setLastName] = useState(guessedLast);
-  const [phone, setPhone] = useState(
-    currentUser?.phone && !currentUser.phone.startsWith('pending-') ? currentUser.phone : ''
-  );
+  const [phone, setPhone] = useState(cleanInitialPhone(currentUser?.phone));
   const [email, setEmail] = useState(currentUser?.email ?? '');
   const [nationalId, setNationalId] = useState(currentUser?.nationalId ?? '');
   const [address, setAddress] = useState(currentUser?.address ?? '');

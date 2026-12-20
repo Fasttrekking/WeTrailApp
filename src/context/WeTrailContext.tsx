@@ -23,6 +23,7 @@ import {
 import { getEndOfCurrentCalendarMonth, normalizePhone } from '../utils/formatters';
 import { API_MODE, supabase } from '../services/supabaseClient';
 import {
+  checkSupabaseMemberExists,
   ensureSupabaseMemberProfile,
   fetchLiveState,
   getCurrentSupabaseUserId,
@@ -64,6 +65,7 @@ interface WeTrailContextValue {
   // Auth (Email OTP + Phone)
   pendingOtp: PendingOtp | null;
   isLiveSyncing: boolean;
+  checkMemberExists: (email: string, phone: string) => Promise<boolean | null>;
   requestEmailOtp: (
     email: string,
     phone: string,
@@ -327,6 +329,14 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       expiresAt: exp.toISOString(),
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(info));
+  };
+
+  const checkMemberExists = async (emailRaw: string, phoneRaw: string): Promise<boolean | null> => {
+    const email = emailRaw.trim().toLowerCase();
+    if (API_MODE === 'supabase') {
+      return await checkSupabaseMemberExists(email, phoneRaw.trim());
+    }
+    return state.members.some((m) => m.email.toLowerCase() === email);
   };
 
   const requestEmailOtp = async (emailRaw: string, phoneRaw: string, nameRaw?: string) => {
@@ -1456,6 +1466,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         showToast,
         pendingOtp,
         isLiveSyncing,
+        checkMemberExists,
         requestEmailOtp,
         verifyEmailOtp,
         cancelPendingOtp,
