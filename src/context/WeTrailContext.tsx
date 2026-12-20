@@ -6,8 +6,10 @@ import type {
   EntryType,
   HealthDeclaration,
   Member,
+  MemberGender,
   MemberRole,
   Plan,
+  ShirtSize,
   WeTrailState,
 } from '../types/wetrail';
 import { createInitialSeedState } from '../services/seedData';
@@ -74,6 +76,18 @@ interface WeTrailContextValue {
   resetDemoData: () => void;
 
   // Member actions
+  completeMemberRegistration: (profile: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email: string;
+    nationalId: string;
+    address: string;
+    city: string;
+    gender: MemberGender;
+    birthDate: string;
+    shirtSize: ShirtSize;
+  }) => Promise<{ ok: boolean; error?: string }>;
   submitHealthDeclaration: (answers: HealthDeclaration['answers']) => void;
   bookClass: (classId: string) => { ok: boolean; message: string };
   cancelBooking: (bookingId: string) => { ok: boolean; message: string };
@@ -450,6 +464,74 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setState(fresh);
     persistSession('m-noa');
     showToast('נתוני הדמו אופסו מחדש');
+  };
+
+  const completeMemberRegistration: WeTrailContextValue['completeMemberRegistration'] = async (
+    profile
+  ) => {
+    if (!currentUser) return { ok: false, error: 'נדרשת התחברות' };
+    const fullName = `${profile.firstName} ${profile.lastName}`.trim();
+
+    if (API_MODE === 'supabase' && supabase) {
+      const { error } = await supabase
+        .from('members')
+        .update({
+          name: fullName,
+          first_name: profile.firstName,
+          last_name: profile.lastName,
+          phone: profile.phone,
+          national_id: profile.nationalId,
+          address: profile.address,
+          city: profile.city,
+          gender: profile.gender,
+          birth_date: profile.birthDate,
+          shirt_size: profile.shirtSize,
+          profile_completed: true,
+        })
+        .eq('id', currentUser.id);
+
+      if (error) {
+        console.error('Supabase completeMemberRegistration error:', error);
+        if (error.message.includes('first_name') || error.message.includes('profile_completed')) {
+          return {
+            ok: false,
+            error:
+              'חסרות עמודות רישום במסד הנתונים (Supabase). יש להריץ פעם אחת את 004_member_profile_fields.sql.',
+          };
+        }
+        if (error.message.includes('members_phone_key')) {
+          return {
+            ok: false,
+            error: 'מספר הטלפון שהוזן כבר משויך למתאמן אחר במערכת.',
+          };
+        }
+        return { ok: false, error: `שגיאה בשמירת הפרטים: ${error.message}` };
+      }
+    }
+
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) =>
+        m.id === currentUser.id
+          ? {
+              ...m,
+              name: fullName,
+              firstName: profile.firstName,
+              lastName: profile.lastName,
+              phone: profile.phone,
+              nationalId: profile.nationalId,
+              address: profile.address,
+              city: profile.city,
+              gender: profile.gender,
+              birthDate: profile.birthDate,
+              shirtSize: profile.shirtSize,
+              profileCompleted: true,
+            }
+          : m
+      ),
+    }));
+    showToast('פרטי הרישום אומתו ונשמרו! עוברים להצהרת הבריאות.');
+    return { ok: true };
   };
 
   const submitHealthDeclaration = (answers: HealthDeclaration['answers']) => {
@@ -1380,6 +1462,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         logout,
         switchDemoUser,
         resetDemoData,
+        completeMemberRegistration,
         submitHealthDeclaration,
         bookClass,
         cancelBooking,

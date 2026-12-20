@@ -43,7 +43,7 @@ interface Props {
 
 export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
   const { state, currentUser, logout } = useWeTrail();
-  const [activeTab, setActiveTab] = useState<MemberTab>('schedule');
+  const [activeTab, setActiveTab] = useState<MemberTab>('info');
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(state.plans[0]?.id ?? '');
@@ -668,6 +668,14 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
       <nav className="wt-bottom-nav" aria-label="ניווט תחתון">
         <button
           type="button"
+          className={`wt-nav-item ${activeTab === 'info' ? 'active' : ''}`}
+          onClick={() => setActiveTab('info')}
+        >
+          <Info size={20} />
+          מידע כללי
+        </button>
+        <button
+          type="button"
           className={`wt-nav-item ${activeTab === 'schedule' ? 'active' : ''}`}
           onClick={() => setActiveTab('schedule')}
         >
@@ -697,14 +705,6 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
         >
           <User size={20} />
           המנוי שלי
-        </button>
-        <button
-          type="button"
-          className={`wt-nav-item ${activeTab === 'info' ? 'active' : ''}`}
-          onClick={() => setActiveTab('info')}
-        >
-          <Info size={20} />
-          מידע
         </button>
       </nav>
 

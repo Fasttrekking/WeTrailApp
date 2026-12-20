@@ -72,6 +72,19 @@ export const HealthDeclarationScreen: React.FC<Props> = ({ onComplete, onSkip, i
             style={{ height: 40, width: 'auto', display: 'block' }}
           />
         </div>
+        {!isRenewal ? (
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            <span
+              className="wt-chip"
+              style={{ background: 'rgba(20,108,67,0.35)', color: '#d1fae5', fontSize: 12 }}
+            >
+              שלב 1 · פרטי רישום ✓
+            </span>
+            <span className="wt-chip wt-chip--coral" style={{ fontSize: 12, fontWeight: 800 }}>
+              שלב 2 מתוך 2 · הצהרת בריאות
+            </span>
+          </div>
+        ) : null}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <HeartPulse size={26} color="#E4705A" />
           <h1 className="wt-h1" style={{ fontSize: 26 }}>

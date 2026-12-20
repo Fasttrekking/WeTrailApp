@@ -32,11 +32,23 @@ export type BookingStatus =
   | 'attended'
   | 'no_show';
 
+export type MemberGender = 'male' | 'female' | 'other';
+export type ShirtSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
+
 export interface Member {
   id: string;
   email: string;
   phone: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
+  nationalId?: string;
+  address?: string;
+  city?: string;
+  gender?: MemberGender;
+  birthDate?: string;
+  shirtSize?: ShirtSize;
+  profileCompleted?: boolean;
   role: MemberRole;
   status: MemberStatus;
   emergencyContactName?: string;

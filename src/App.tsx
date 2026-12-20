@@ -3,10 +3,12 @@ import { WeTrailProvider, useWeTrail } from './context/WeTrailContext';
 import { DemoRoleBar } from './components/DemoRoleBar';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { AuthScreen } from './pages/member/AuthScreen';
+import { MemberOnboardingScreen } from './pages/member/MemberOnboardingScreen';
 import { HealthDeclarationScreen } from './pages/member/HealthDeclarationScreen';
 import { MemberApp } from './pages/member/MemberApp';
 import { AdminApp } from './pages/admin/AdminApp';
 import { getMemberHealthDeclaration } from './services/wetrailEngine';
+import { isMemberProfileComplete } from './utils/validators';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -62,9 +64,13 @@ const WeTrailRouter: React.FC = () => {
     setDismissedFirstHealth(false);
   }, [currentUser?.id, currentUser?.role]);
 
+  const needsRegistration =
+    currentUser && currentUser.role === 'member' && !isMemberProfileComplete(currentUser);
+
   const needsInitialHealth =
     currentUser &&
     currentUser.role === 'member' &&
+    !needsRegistration &&
     !dismissedFirstHealth &&
     !getMemberHealthDeclaration(state, currentUser.id);
 
@@ -94,6 +100,8 @@ const WeTrailRouter: React.FC = () => {
         </div>
       ) : !currentUser ? (
         <AuthScreen />
+      ) : needsRegistration ? (
+        <MemberOnboardingScreen onComplete={() => undefined} />
       ) : needsInitialHealth ? (
         <HealthDeclarationScreen
           onComplete={() => setDismissedFirstHealth(true)}

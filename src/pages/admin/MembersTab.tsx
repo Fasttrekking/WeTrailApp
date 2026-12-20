@@ -7,6 +7,7 @@ import {
   getMemberShishiTrailGifts,
   getMemberTrialGifts,
 } from '../../services/wetrailEngine';
+import { getGenderLabel } from '../../utils/validators';
 import type { Member, MemberRole } from '../../types/wetrail';
 
 type MemberFilter = 'members' | 'active' | 'expired' | 'health_flag' | 'staff';
@@ -206,6 +207,55 @@ export const MembersTab: React.FC = () => {
               >
                 <X size={20} />
               </button>
+            </div>
+
+            {/* Full Registration Profile Details (Admin Only) */}
+            <div className="wt-card">
+              <div className="wt-row" style={{ marginBottom: 8 }}>
+                <span className="wt-title" style={{ fontSize: 15 }}>
+                  פרטי רישום מתאמן
+                </span>
+                {selectedMember.profileCompleted ? (
+                  <span className="wt-chip wt-chip--ok">הושלם ✓</span>
+                ) : selectedMember.role === 'member' ? (
+                  <span className="wt-chip wt-chip--warn">טרם הושלם</span>
+                ) : null}
+              </div>
+              <div
+                className="wt-meta"
+                style={{
+                  color: 'var(--wt-text)',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: '6px 14px',
+                  marginTop: 4,
+                }}
+              >
+                <div>
+                  שם פרטי: <strong>{selectedMember.firstName || '—'}</strong>
+                </div>
+                <div>
+                  שם משפחה: <strong>{selectedMember.lastName || '—'}</strong>
+                </div>
+                <div>
+                  ת״ז: <strong dir="ltr">{selectedMember.nationalId || '—'}</strong>
+                </div>
+                <div>
+                  תאריך לידה: <strong dir="ltr">{selectedMember.birthDate || '—'}</strong>
+                </div>
+                <div>
+                  מגדר: <strong>{getGenderLabel(selectedMember.gender)}</strong>
+                </div>
+                <div>
+                  מידת חולצה: <strong>{selectedMember.shirtSize || '—'}</strong>
+                </div>
+                <div>
+                  כתובת: <strong>{selectedMember.address || '—'}</strong>
+                </div>
+                <div>
+                  עיר: <strong>{selectedMember.city || '—'}</strong>
+                </div>
+              </div>
             </div>
 
             {/* Health Declaration (ADMIN ONLY + logged to audit_log) */}
