@@ -846,10 +846,27 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             </div>
           ) : null}
 
+          {/* Landing Page Link for ShishiTrail as well (shared language with WordPress) */}
+          {kind === 'shishitrail' ? (
+            <div className="wt-card" style={{ marginTop: 14 }}>
+              <label className="wt-label" htmlFor="ev-shishi-landing" style={{ marginTop: 0 }}>
+                קישור לדף הנחיתה באתר WordPress (אופציונלי · שפה משותפת אתר ↔ אפליקציה)
+              </label>
+              <input
+                id="ev-shishi-landing"
+                className="wt-input"
+                dir="ltr"
+                placeholder="https://wetrail.co.il/..."
+                value={landingUrl}
+                onChange={(e) => setLandingUrl(e.target.value)}
+              />
+            </div>
+          ) : null}
+
           {/* ONE-TOUCH MULTI-CHANNEL PUBLISHING PANEL */}
           <div className="wt-card wt-card--navy" style={{ marginTop: 14 }}>
             <div className="wt-title" style={{ fontSize: 15, marginBottom: 8 }}>
-              פרסום בנגיעה אחת · בחירת ערוצים
+              פרסום בנגיעה אחת · שפה משותפת אתר ↔ WeTrailApp
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -860,7 +877,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   onChange={(e) => setPublishToApp(e.target.checked)}
                 />
                 <Smartphone size={15} color="#E4705A" />
-                <span>פרסם באפליקציית WeTrail (Waze, AllTrails ו-GPX לזכאים בלבד)</span>
+                <span>הצג באפליקציית WeTrailApp (Waze, AllTrails ו-GPX לזכאים בלבד)</span>
               </label>
 
               <label className="wt-check-row" style={{ fontSize: 14 }}>
@@ -870,7 +887,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   onChange={(e) => setPublishToWebsite(e.target.checked)}
                 />
                 <Globe size={15} color="#E4705A" />
-                <span>סנכרן אוטומטית ללוח האירועים באתר WordPress (ללא Waze, AllTrails ו-GPX)</span>
+                <span>שפה משותפת · הצג גם באתר WordPress (דפי נחיתה / אירועים לא בשגרה ושישיטרייל)</span>
               </label>
 
               <label className="wt-check-row" style={{ fontSize: 14 }}>

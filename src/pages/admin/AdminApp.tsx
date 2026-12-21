@@ -35,7 +35,7 @@ import { PlanEditorModal } from './PlanEditorModal';
 import { AttendanceTab } from './AttendanceTab';
 import { MembersTab } from './MembersTab';
 import { ReportsTab } from './ReportsTab';
-import { sendTestAdminAlertEmail } from '../../services/supabaseAdapter';
+import { sendTestAdminAlertEmail, syncEventRegistrationWebhook } from '../../services/supabaseAdapter';
 
 type AdminTab =
   | 'classes'
@@ -101,7 +101,14 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [adminAlertEmail, setAdminAlertEmail] = useState(
     state.settings.texts?.adminAlertEmail ?? 'wetrail.club@gmail.com'
   );
+  const [googleSheetsWebhookUrl, setGoogleSheetsWebhookUrl] = useState(
+    state.settings.texts?.googleSheetsWebhookUrl ?? ''
+  );
   const [isTestingAlertEmail, setIsTestingAlertEmail] = useState(false);
+  const [isTestingSheets, setIsTestingSheets] = useState(false);
+  const [pushStatus, setPushStatus] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
 
   useEffect(() => {
     setClubCutoff(String(state.settings.cancelCutoffHours));
@@ -124,6 +131,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
       }
       if (state.settings.texts.adminAlertEmail !== undefined) {
         setAdminAlertEmail(state.settings.texts.adminAlertEmail);
+      }
+      if (state.settings.texts.googleSheetsWebhookUrl !== undefined) {
+        setGoogleSheetsWebhookUrl(state.settings.texts.googleSheetsWebhookUrl);
       }
     }
   }, [state.settings]);
@@ -619,6 +629,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               state.adminTasks.map((task) => {
                 const isHealthFlag = task.type === 'health_flag_review';
                 const isNewHealth = task.type === 'new_health_declaration';
+                const isNewReg = task.type === 'new_event_registration';
                 return (
                   <div
                     key={task.id}
@@ -626,7 +637,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                     style={
                       isHealthFlag && task.status === 'open'
                         ? { borderRight: '4px solid #C62828' }
-                        : isNewHealth && task.status === 'open'
+                        : (isNewHealth || isNewReg) && task.status === 'open'
                           ? { borderRight: '4px solid #E4705A' }
                           : undefined
                     }
@@ -641,6 +652,8 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                             <span className="wt-chip wt-chip--danger">דגל רפואי</span>
                           ) : isNewHealth ? (
                             <span className="wt-chip wt-chip--info">הצהרת בריאות</span>
+                          ) : isNewReg ? (
+                            <span className="wt-chip wt-chip--coral">רישום חדש</span>
                           ) : null}
                         </div>
                         {task.subtitle ? <div className="wt-meta">{task.subtitle}</div> : null}
@@ -781,6 +794,149 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         {/* TAB 7: AUTOMATIONS & SETTINGS (Screen 13 + Club Settings + Audit Log) */}
         {isAdmin && activeTab === 'settings' ? (
           <>
+            <div className="wt-sec">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Globe size={16} color="#E4705A" />
+                חיבור Google Sheets, דפי נחיתה באתר והתראות Push
+              </span>
+            </div>
+            <div className="wt-card">
+              <div className="wt-meta" style={{ marginTop: 0, marginBottom: 10 }}>
+                כל רישום לאירוע (מהאפליקציה או מכל טופס בדף נחיתה באתר WordPress) פותח אוטומטית{' '}
+                <strong>גיליון (Tab) חדש ב-Google Sheets עם שם האירוע</strong>, מסדר את כל הנרשמים
+                בעמודות, ושולח לך התראת מייל מידית.
+              </div>
+
+              <label className="wt-label" htmlFor="cms-gs-webhook">
+                כתובת Google Sheets Webhook (מ-Google Apps Script)
+              </label>
+              <input
+                id="cms-gs-webhook"
+                type="url"
+                dir="ltr"
+                className="wt-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={googleSheetsWebhookUrl}
+                onChange={(e) => setGoogleSheetsWebhookUrl(e.target.value)}
+              />
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--sm"
+                  onClick={() =>
+                    updateSettings({
+                      texts: {
+                        googleSheetsWebhookUrl: googleSheetsWebhookUrl.trim(),
+                        adminAlertEmail: adminAlertEmail.trim() || 'wetrail.club@gmail.com',
+                      },
+                    })
+                  }
+                >
+                  שמירת חיבור Google Sheets
+                </button>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--outline wt-btn--sm"
+                  disabled={isTestingSheets}
+                  onClick={async () => {
+                    setIsTestingSheets(true);
+                    const res = await syncEventRegistrationWebhook({
+                      eventName: 'בדיקת חיבור WeTrail',
+                      eventDate: new Date().toLocaleDateString('he-IL'),
+                      source: 'בדיקה מפאנל הניהול',
+                      firstName: 'דנה',
+                      lastName: 'ישראלי (בדיקה)',
+                      phone: '052-0000000',
+                      email: 'test@wetrail.co.il',
+                      nationalId: '012345678',
+                      address: 'שביל ההר 1',
+                      city: 'חיפה',
+                      gender: 'נקבה',
+                      birthDate: '1990-01-01',
+                      shirtSize: 'M',
+                      entryType: 'רישום בדיקה',
+                      notes: 'נשלח לבדיקת פתיחת גיליון חדש ועמודות',
+                      googleSheetsWebhookUrl: googleSheetsWebhookUrl.trim(),
+                      toEmail: adminAlertEmail.trim() || 'wetrail.club@gmail.com',
+                      isTest: true,
+                    });
+                    setIsTestingSheets(false);
+                    if (res.ok && res.sheetsOk) {
+                      showToast('הצלחה! נפתח גיליון "בדיקת חיבור WeTrail" ב-Google Sheets ונשלח מייל!');
+                    } else if (res.ok && res.emailOk && !googleSheetsWebhookUrl.trim()) {
+                      showToast('המייל נשלח! כדי לשמור גם בגיליון, הדביקי למעלה את כתובת ה-Google Sheets Webhook.');
+                    } else {
+                      showToast(res.error || 'בדקי את כתובת ה-Webhook וההרשאות (Anyone) ב-Apps Script');
+                    }
+                  }}
+                >
+                  {isTestingSheets ? 'שולח בדיקה...' : '📊 שליחת רישום בדיקה לגיליון + מייל'}
+                </button>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--outline wt-btn--sm"
+                  onClick={async () => {
+                    if (typeof Notification === 'undefined') {
+                      showToast('הדפדפן הזה אינו תומך בהתראות Push — באייפון יש להוסיף קודם למסך הבית');
+                      return;
+                    }
+                    const perm = await Notification.requestPermission();
+                    setPushStatus(perm);
+                    if (perm === 'granted') {
+                      new Notification('WeTrail · התראות Push פעילות! 🏃‍♂️', {
+                        body: 'תקבלי התראה על רישומים והצהרות בריאות חדשות.',
+                        icon: '/icons/wetrail-icon.svg',
+                      });
+                      showToast('התראות Push הופעלו במכשיר זה!');
+                    } else {
+                      showToast('ההרשאה להתראות נחסמה בהגדרות הדפדפן');
+                    }
+                  }}
+                >
+                  <Bell size={14} />
+                  {pushStatus === 'granted' ? 'התראות Push פעילות ✓' : 'הפעלת התראות Push למכשיר'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 12,
+                  borderRadius: 12,
+                  background: 'var(--wt-surface-subtle)',
+                  border: '1px solid var(--wt-border)',
+                  fontSize: 12.5,
+                  lineHeight: 1.6,
+                }}
+              >
+                <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                  כתובת Webhook להדבקה בטופסי דפי הנחיתה באתר (WordPress / Elementor):
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <code dir="ltr" style={{ fontSize: 12, wordBreak: 'break-all', flex: 1 }}>
+                    https://we-trail-app.vercel.app/api/event-registration
+                  </code>
+                  <button
+                    type="button"
+                    className="wt-btn wt-btn--outline wt-btn--sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          'https://we-trail-app.vercel.app/api/event-registration'
+                        );
+                        showToast('כתובת ה-Webhook הועתקה!');
+                      } catch {
+                        showToast('העתיקי את הכתובת מהתיבה');
+                      }
+                    }}
+                  >
+                    <Copy size={13} /> העתקה
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="wt-sec">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <HeartPulse size={16} color="#E4705A" />

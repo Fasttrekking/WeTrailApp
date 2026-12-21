@@ -226,7 +226,12 @@ export interface PaymentRecord {
 
 export interface AdminTask {
   id: string;
-  type: 'stop_recurring_charge' | 'renewal_failed' | 'health_flag_review' | 'new_health_declaration';
+  type:
+    | 'stop_recurring_charge'
+    | 'renewal_failed'
+    | 'health_flag_review'
+    | 'new_health_declaration'
+    | 'new_event_registration';
   title: string;
   subtitle?: string;
   memberId?: string;
@@ -265,6 +270,7 @@ export interface AppTexts {
   healthQuestions?: HealthQuestionItem[];
   healthConsentText?: string;
   adminAlertEmail?: string;
+  googleSheetsWebhookUrl?: string;
 }
 
 export interface ClubSettings {

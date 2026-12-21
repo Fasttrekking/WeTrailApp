@@ -32,6 +32,7 @@ import {
   persistSaveClassLive,
   sendSupabaseEmailOtp,
   signOutSupabase,
+  syncEventRegistrationWebhook,
   verifySupabaseEmailOtp,
 } from '../services/supabaseAdapter';
 
@@ -725,6 +726,38 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entryType,
       });
     }
+
+    // Forward EVERY event/class registration to Google Sheets Webhook (creates/appends tab by event name) + Admin Email Push!
+    const entryTypeLabels: Record<EntryType, string> = {
+      subscription: 'מנוי חודשי',
+      punch_card: 'כרטיסייה',
+      shishitrail_gift: 'מתנת שישיטרייל',
+      single_paid: 'תשלום בודד',
+      trial_paid: 'ניסיון בתשלום',
+      trial_gift: 'ניסיון במתנה',
+      walk_in: 'הגעה במקום',
+      staff_as_member: 'צוות כמתאמן',
+    };
+    const nameParts = currentUser.name.trim().split(/\s+/);
+    void syncEventRegistrationWebhook({
+      eventName: cls.title,
+      eventDate: new Date(cls.startsAt).toLocaleString('he-IL'),
+      source: 'אפליקציית WeTrailApp',
+      firstName: currentUser.firstName || nameParts[0] || currentUser.name,
+      lastName: currentUser.lastName || (nameParts.length > 1 ? nameParts.slice(1).join(' ') : ''),
+      fullName: currentUser.name,
+      phone: currentUser.phone,
+      email: currentUser.email,
+      nationalId: currentUser.nationalId,
+      address: currentUser.address,
+      city: currentUser.city,
+      gender: currentUser.gender,
+      birthDate: currentUser.birthDate,
+      shirtSize: currentUser.shirtSize,
+      entryType: entryTypeLabels[entryType] || entryType,
+      googleSheetsWebhookUrl: state.settings.texts?.googleSheetsWebhookUrl,
+      toEmail: state.settings.texts?.adminAlertEmail || 'wetrail.club@gmail.com',
+    });
 
     const msg =
       entryType === 'staff_as_member'

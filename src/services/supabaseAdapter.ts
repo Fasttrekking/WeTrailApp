@@ -497,6 +497,48 @@ export async function sendTestAdminAlertEmail(
   }
 }
 
+export async function syncEventRegistrationWebhook(payload: {
+  eventName: string;
+  eventDate?: string;
+  source?: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  phone?: string;
+  email?: string;
+  nationalId?: string;
+  address?: string;
+  city?: string;
+  gender?: string;
+  birthDate?: string;
+  shirtSize?: string;
+  entryType?: string;
+  notes?: string;
+  googleSheetsWebhookUrl?: string;
+  toEmail?: string;
+  isTest?: boolean;
+}): Promise<{ ok: boolean; sheetsOk?: boolean; emailOk?: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/event-registration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'שגיאה בשליחת רישום ל-Webhook' };
+    }
+    return {
+      ok: true,
+      sheetsOk: Boolean(data.sheets?.ok),
+      emailOk: Boolean(data.email?.ok),
+      error: !data.sheets?.ok && data.sheets?.error ? data.sheets.error : undefined,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'שגיאת תקשורת' };
+  }
+}
+
 export async function persistBookingLive(booking: {
   classId: string;
   memberId: string;
