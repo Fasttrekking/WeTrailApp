@@ -106,6 +106,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   );
   const [isTestingAlertEmail, setIsTestingAlertEmail] = useState(false);
   const [isTestingSheets, setIsTestingSheets] = useState(false);
+  const [webhookEventName, setWebhookEventName] = useState('');
   const [pushStatus, setPushStatus] = useState<string>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
@@ -362,7 +363,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                         ) : null}
                         {cls.publishToWebsite ? (
                           <span className="wt-chip wt-chip--ok">
-                            <Globe size={11} /> אתר WP
+                            <Globe size={11} /> אתר WeTrail
                           </span>
                         ) : null}
                         {cls.gpxFiles.length > 0 ? (
@@ -802,9 +803,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
             </div>
             <div className="wt-card">
               <div className="wt-meta" style={{ marginTop: 0, marginBottom: 10 }}>
-                כל רישום לאירוע (מהאפליקציה או מכל טופס בדף נחיתה באתר WordPress) פותח אוטומטית{' '}
-                <strong>גיליון (Tab) חדש ב-Google Sheets עם שם האירוע</strong>, מסדר את כל הנרשמים
-                בעמודות, ושולח לך התראת מייל מידית.
+                כל רישום לאירוע (מהאפליקציה או מכל טופס בדף נחיתה באתר החדש) פותח אוטומטית{' '}
+                <strong>גיליון (Tab) חדש ב-Google Sheets בדיוק עם שם האירוע</strong>, מסדר את כל
+                הנרשמים בעמודות, ושולח לך התראת מייל (Push) מידית.
               </div>
 
               <label className="wt-label" htmlFor="cms-gs-webhook">
@@ -842,7 +843,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   onClick={async () => {
                     setIsTestingSheets(true);
                     const res = await syncEventRegistrationWebhook({
-                      eventName: 'בדיקת חיבור WeTrail',
+                      eventName: webhookEventName.trim() || 'בדיקת חיבור WeTrail',
                       eventDate: new Date().toLocaleDateString('he-IL'),
                       source: 'בדיקה מפאנל הניהול',
                       firstName: 'דנה',
@@ -862,12 +863,16 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                       isTest: true,
                     });
                     setIsTestingSheets(false);
-                    if (res.ok && res.sheetsOk) {
-                      showToast('הצלחה! נפתח גיליון "בדיקת חיבור WeTrail" ב-Google Sheets ונשלח מייל!');
+                    if (res.ok && res.sheetsOk && res.emailOk) {
+                      showToast('הצלחה מלאה! נפתח גיליון ב-Google Sheets וגם נשלח מייל התראה!');
+                    } else if (res.ok && res.sheetsOk && !res.emailOk) {
+                      showToast(
+                        `הגיליון נוצר ב-Google Sheets ✓ · אבל המייל לא נשלח: ${res.emailError || 'בדקי את BREVO_API_KEY ב-Vercel'}`
+                      );
                     } else if (res.ok && res.emailOk && !googleSheetsWebhookUrl.trim()) {
-                      showToast('המייל נשלח! כדי לשמור גם בגיליון, הדביקי למעלה את כתובת ה-Google Sheets Webhook.');
+                      showToast('המייל נשלח ✓ · כדי לשמור גם בגיליון הדביקי למעלה את כתובת ה-Google Sheets Webhook.');
                     } else {
-                      showToast(res.error || 'בדקי את כתובת ה-Webhook וההרשאות (Anyone) ב-Apps Script');
+                      showToast(res.emailError || res.error || 'בדקי את כתובת ה-Webhook והמפתח ב-Vercel');
                     }
                   }}
                 >
@@ -910,30 +915,44 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   lineHeight: 1.6,
                 }}
               >
-                <div style={{ fontWeight: 800, marginBottom: 4 }}>
-                  כתובת Webhook להדבקה בטופסי דפי הנחיתה באתר (WordPress / Elementor):
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                  מחולל כתובת Webhook לטופס רישום באתר החדש / דף נחיתה (לפי שם האירוע):
                 </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <code dir="ltr" style={{ fontSize: 12, wordBreak: 'break-all', flex: 1 }}>
-                    https://we-trail-app.vercel.app/api/event-registration
-                  </code>
-                  <button
-                    type="button"
-                    className="wt-btn wt-btn--outline wt-btn--sm"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(
-                          'https://we-trail-app.vercel.app/api/event-registration'
-                        );
-                        showToast('כתובת ה-Webhook הועתקה!');
-                      } catch {
-                        showToast('העתיקי את הכתובת מהתיבה');
-                      }
-                    }}
-                  >
-                    <Copy size={13} /> העתקה
-                  </button>
-                </div>
+                <input
+                  className="wt-input"
+                  style={{ marginBottom: 8 }}
+                  placeholder="הקלידי את שם האירוע (למשל: מסע כרמל אביב 2027)..."
+                  value={webhookEventName}
+                  onChange={(e) => setWebhookEventName(e.target.value)}
+                />
+                {(() => {
+                  const builtUrl = webhookEventName.trim()
+                    ? `https://we-trail-app.vercel.app/api/event-registration?event=${encodeURIComponent(
+                        webhookEventName.trim()
+                      )}`
+                    : 'https://we-trail-app.vercel.app/api/event-registration';
+                  return (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <code dir="ltr" style={{ fontSize: 11.5, wordBreak: 'break-all', flex: 1 }}>
+                        {builtUrl}
+                      </code>
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn--outline wt-btn--sm"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(builtUrl);
+                            showToast('כתובת ה-Webhook לאירוע הועתקה!');
+                          } catch {
+                            showToast('העתיקי את הכתובת מהתיבה');
+                          }
+                        }}
+                      >
+                        <Copy size={13} /> העתקה
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1181,7 +1200,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </button>
             </div>
 
-            <div className="wt-sec">הגדרות מועדון וסנכרון WordPress</div>
+            <div className="wt-sec">הגדרות מועדון וסנכרון אתר WeTrail</div>
             <div className="wt-card">
               <div className="wt-grid-2">
                 <div>
@@ -1200,7 +1219,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                 </div>
                 <div>
                   <label className="wt-label" htmlFor="set-wp">
-                    כתובת אתר WordPress (לשיתוף)
+                    כתובת אתר WeTrail (לשיתוף ודפי נחיתה)
                   </label>
                   <input
                     id="set-wp"

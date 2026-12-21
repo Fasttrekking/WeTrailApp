@@ -15,7 +15,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const brevoApiKey = process.env.BREVO_API_KEY;
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
     const senderEmail = process.env.SENDER_EMAIL || 'wetrail.club@gmail.com';
     const senderName = process.env.SENDER_NAME || 'WeTrail Club';
 
@@ -28,6 +28,14 @@ export default async function handler(req, res) {
         ok: false,
         missingKey: true,
         error: 'עדיין לא הוגדר BREVO_API_KEY ב-Vercel (Settings → Environment Variables)',
+      });
+    }
+
+    if (brevoApiKey.startsWith('xsmtpsib-')) {
+      return res.status(200).json({
+        ok: false,
+        error:
+          'ב-Vercel הוזן מפתח SMTP (xsmtpsib) במקום API Key — יש ליצור ב-Brevo תחת SMTP & API → לשונית API Keys מפתח שמתחיל ב-xkeysib',
       });
     }
 

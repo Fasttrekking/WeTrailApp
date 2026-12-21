@@ -84,13 +84,17 @@ export default async function handler(req, res) {
 
     const settingsTexts = await fetchClubSettingsFromSupabase();
 
+    const queryEventName = String(req.query?.event || req.query?.event_name || '').trim();
     const eventName =
       pickField(flat, ['eventName', 'event_name', 'form_name', 'שם האירוע', 'אירוע', 'title']) ||
+      queryEventName ||
       'אירוע WeTrail';
     const eventDate = pickField(flat, ['eventDate', 'event_date', 'תאריך האירוע', 'date']);
     const source =
       pickField(flat, ['source', 'מקור']) ||
-      (flat.form_id || flat.form_name || flat.landing_url ? 'דף נחיתה באתר WordPress' : 'אפליקציית WeTrailApp');
+      (queryEventName || flat.form_id || flat.form_name || flat.landing_url
+        ? 'דף נחיתה באתר WeTrail'
+        : 'אפליקציית WeTrailApp');
 
     const fullName = pickField(flat, ['fullName', 'full_name', 'name', 'שם מלא']);
     const nameParts = fullName ? fullName.split(/\s+/) : [];
@@ -187,7 +191,7 @@ export default async function handler(req, res) {
     }
 
     // 2. Send instant Push Email notification via Brevo
-    const brevoApiKey = process.env.BREVO_API_KEY;
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
     const senderEmail = process.env.SENDER_EMAIL || 'wetrail.club@gmail.com';
     const senderName = process.env.SENDER_NAME || 'WeTrail Club';
     const toEmail = (
@@ -197,8 +201,14 @@ export default async function handler(req, res) {
       'wetrail.club@gmail.com'
     ).trim();
 
-    let emailResult = { ok: false, skipped: true, reason: 'BREVO_API_KEY not configured' };
-    if (brevoApiKey) {
+    let emailResult = { ok: false, skipped: true, error: 'לא הוגדר BREVO_API_KEY ב-Vercel' };
+    if (brevoApiKey && brevoApiKey.startsWith('xsmtpsib-')) {
+      emailResult = {
+        ok: false,
+        error:
+          'ב-Vercel הוזן מפתח SMTP (xsmtpsib) במקום API Key — יש ליצור ב-Brevo תחת לשונית API Keys מפתח שמתחיל ב-xkeysib',
+      };
+    } else if (brevoApiKey) {
       const subject = `${flat.isTest ? '🧪 בדיקת רישום · ' : '🏃 רישום חדש ל-'}${eventName} – ${displayName} | WeTrail`;
       const rows = [
         ['שם האירוע', eventName],

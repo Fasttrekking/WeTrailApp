@@ -747,7 +747,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
               </div>
 
               <label className="wt-label" htmlFor="ev-landing">
-                קישור לעמוד הנחיתה באתר WordPress
+                קישור לדף הנחיתה באתר WeTrail
               </label>
               <input
                 id="ev-landing"
@@ -846,11 +846,11 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
             </div>
           ) : null}
 
-          {/* Landing Page Link for ShishiTrail as well (shared language with WordPress) */}
+          {/* Landing Page Link for ShishiTrail as well (shared language with WeTrail website) */}
           {kind === 'shishitrail' ? (
             <div className="wt-card" style={{ marginTop: 14 }}>
               <label className="wt-label" htmlFor="ev-shishi-landing" style={{ marginTop: 0 }}>
-                קישור לדף הנחיתה באתר WordPress (אופציונלי · שפה משותפת אתר ↔ אפליקציה)
+                קישור לדף הנחיתה באתר WeTrail (אופציונלי · שפה משותפת אתר ↔ אפליקציה)
               </label>
               <input
                 id="ev-shishi-landing"
@@ -860,6 +860,39 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                 value={landingUrl}
                 onChange={(e) => setLandingUrl(e.target.value)}
               />
+            </div>
+          ) : null}
+
+          {/* Dedicated Registration Webhook URL for this specific event */}
+          {title.trim() ? (
+            <div className="wt-card" style={{ marginTop: 14, background: 'var(--wt-surface-subtle)' }}>
+              <div className="wt-title" style={{ fontSize: 13.5, marginBottom: 4 }}>
+                🔗 כתובת Webhook ייעודית לטופס של "{title.trim()}" (Google Sheets + מייל Push)
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <code dir="ltr" style={{ fontSize: 11.5, wordBreak: 'break-all', flex: 1 }}>
+                  {`https://we-trail-app.vercel.app/api/event-registration?event=${encodeURIComponent(
+                    title.trim()
+                  )}`}
+                </code>
+                <button
+                  type="button"
+                  className="wt-btn wt-btn--outline wt-btn--sm"
+                  onClick={async () => {
+                    const url = `https://we-trail-app.vercel.app/api/event-registration?event=${encodeURIComponent(
+                      title.trim()
+                    )}`;
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      showToast('כתובת ה-Webhook של האירוע הועתקה!');
+                    } catch {
+                      showToast('העתיקי את הכתובת מהתיבה');
+                    }
+                  }}
+                >
+                  <Copy size={13} /> העתקה
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -887,7 +920,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
                   onChange={(e) => setPublishToWebsite(e.target.checked)}
                 />
                 <Globe size={15} color="#E4705A" />
-                <span>שפה משותפת · הצג גם באתר WordPress (דפי נחיתה / אירועים לא בשגרה ושישיטרייל)</span>
+                <span>שפה משותפת · הצג גם באתר WeTrail (דפי נחיתה / אירועים לא בשגרה ושישיטרייל)</span>
               </label>
 
               <label className="wt-check-row" style={{ fontSize: 14 }}>

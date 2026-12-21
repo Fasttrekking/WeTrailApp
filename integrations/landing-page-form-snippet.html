@@ -1,0 +1,86 @@
+<!--
+  WeTrail · תבנית טופס רישום מוכנה לדפי נחיתה באתר החדש (ללא WordPress / Elementor)
+  הוראות:
+  1. שני את EVENT_NAME לשם המדויק של האירוע (זה השם שיינתן אוטומטית ללשונית החדשה ב-Google Sheets ובמייל ההתראה!).
+  2. הדביקי בכל עמוד / דף נחיתה באתר החדש.
+  3. כל רישום עובר אוטומטית דרך Webhook אל Google Sheets + שולח התראת Push במייל אל wetrail.club@gmail.com.
+-->
+<div dir="rtl" style="font-family: 'Heebo', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #FDF1ED; border: 1px solid rgba(228,112,90,0.3); border-radius: 18px; padding: 20px; color: #110840;">
+  <h3 id="wt-form-title" style="margin: 0 0 12px; font-size: 22px; font-weight: 800;">הרשמה לאירוע</h3>
+  <form id="wetrail-landing-form" style="display: flex; flex-direction: column; gap: 10px;">
+    <input name="firstName" placeholder="שם פרטי *" required style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="lastName" placeholder="שם משפחה *" required style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="phone" type="tel" dir="ltr" placeholder="טלפון נייד *" required style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="email" type="email" dir="ltr" placeholder="אימייל *" required style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="nationalId" dir="ltr" placeholder="תעודת זהות *" required style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="address" placeholder="כתובת" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <input name="city" placeholder="עיר" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <select name="gender" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;">
+      <option value="">בחירת מגדר</option>
+      <option value="נקבה">נקבה</option>
+      <option value="זכר">זכר</option>
+      <option value="אחר">אחר</option>
+    </select>
+    <input name="birthDate" type="date" dir="ltr" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;" />
+    <select name="shirtSize" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;">
+      <option value="">מידת חולצה</option>
+      <option value="XS">XS</option>
+      <option value="S">S</option>
+      <option value="M">M</option>
+      <option value="L">L</option>
+      <option value="XL">XL</option>
+      <option value="XXL">XXL</option>
+    </select>
+    <textarea name="notes" placeholder="הערות נוספות" style="padding: 10px; border-radius: 10px; border: 1px solid #d5cde0;"></textarea>
+    <button type="submit" style="background: #E4705A; color: #110840; font-weight: 800; font-size: 16px; border: 0; border-radius: 12px; padding: 13px; cursor: pointer;">
+      שליחת הרשמה
+    </button>
+    <div id="wt-form-status" style="font-size: 14px; font-weight: 700;"></div>
+  </form>
+</div>
+
+<script>
+(function () {
+  // שני כאן את שם האירוע בדיוק כפי שתרצי שייפתח לו גיליון חדש ב-Google Sheets:
+  const EVENT_NAME = 'שם האירוע שלי';
+  const EVENT_DATE = '';
+  const WEBHOOK_URL = 'https://we-trail-app.vercel.app/api/event-registration';
+
+  const titleEl = document.getElementById('wt-form-title');
+  if (titleEl) titleEl.textContent = 'הרשמה ל-' + EVENT_NAME;
+
+  const form = document.getElementById('wetrail-landing-form');
+  const statusEl = document.getElementById('wt-form-status');
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    statusEl.style.color = '#110840';
+    statusEl.textContent = 'שולח הרשמה...';
+    const fd = new FormData(form);
+    const payload = {
+      eventName: EVENT_NAME,
+      eventDate: EVENT_DATE,
+      source: 'דף נחיתה באתר WeTrail',
+    };
+    fd.forEach((v, k) => { payload[k] = v; });
+
+    try {
+      const res = await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        statusEl.style.color = '#146c43';
+        statusEl.textContent = 'ההרשמה התקבלה בהצלחה! נתראה בשביל 🏃‍♂️';
+        form.reset();
+      } else {
+        throw new Error(data.error || 'שגיאה בשליחה');
+      }
+    } catch (err) {
+      statusEl.style.color = '#b42318';
+      statusEl.textContent = 'אירעה שגיאה בשליחת הטופס — נסו שוב.';
+    }
+  });
+})();
+</script>

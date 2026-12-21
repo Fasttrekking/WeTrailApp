@@ -517,7 +517,13 @@ export async function syncEventRegistrationWebhook(payload: {
   googleSheetsWebhookUrl?: string;
   toEmail?: string;
   isTest?: boolean;
-}): Promise<{ ok: boolean; sheetsOk?: boolean; emailOk?: boolean; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  sheetsOk?: boolean;
+  emailOk?: boolean;
+  emailError?: string;
+  error?: string;
+}> {
   try {
     const res = await fetch('/api/event-registration', {
       method: 'POST',
@@ -532,6 +538,7 @@ export async function syncEventRegistrationWebhook(payload: {
       ok: true,
       sheetsOk: Boolean(data.sheets?.ok),
       emailOk: Boolean(data.email?.ok),
+      emailError: !data.email?.ok ? data.email?.error || data.email?.reason : undefined,
       error: !data.sheets?.ok && data.sheets?.error ? data.sheets.error : undefined,
     };
   } catch (err) {
