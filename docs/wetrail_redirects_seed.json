@@ -1,0 +1,97 @@
+{
+  "auditedAt": "2026-12-22",
+  "canonicalOrigin": "https://www.wetrail.co.il",
+  "totalSitemapUrls": 369,
+  "sitemaps": {
+    "page-sitemap.xml": 68,
+    "e-landing-page-sitemap.xml": 5,
+    "post-sitemap.xml": 38,
+    "mec-events-sitemap.xml": 228,
+    "post-archive-sitemap.xml": 1,
+    "category-sitemap.xml": 2,
+    "post_tag-sitemap.xml": 19,
+    "mec_category-sitemap.xml": 8
+  },
+  "designTokens": {
+    "navy": "#100836",
+    "coral": "#E27056",
+    "white": "#FFFFFF",
+    "ink": "#0F0505",
+    "font": "Heebo",
+    "logoUrl": "https://www.wetrail.co.il/wp-content/uploads/2022/07/לוגו-אופקי-רקע-שקוף-מלבן.png"
+  },
+  "socialLinks": {
+    "instagram": "https://www.instagram.com/wetrail.club/?hl=en",
+    "youtube": "https://www.youtube.com/channel/UCUGfJIWBewxEI9obGFvSjTQ",
+    "facebook": "https://www.facebook.com/wetrail.club/",
+    "linkedin": "https://www.linkedin.com/company/wetrailclub/"
+  },
+  "keepExactUrls": {
+    "corePages": [
+      "/",
+      "/about/",
+      "/calendar/",
+      "/2joinus/",
+      "/fasttrekking-new-member/",
+      "/2tzur-kesher/",
+      "/articles/",
+      "/tips-and-more/",
+      "/israel-national-trail/",
+      "/שאלות-נפוצות-ריצת-שטח-והרים/",
+      "/מדיניות-פרטיות/"
+    ],
+    "coaches": [
+      "/ilan-frisch/",
+      "/ety-frisch/",
+      "/ayelet-tal/",
+      "/yoav-koster/",
+      "/arik-hoffman/",
+      "/amit-assa/",
+      "/אברהם-דייטש/"
+    ],
+    "activeSeason2026_2027": [
+      "/stubai-2027/",
+      "/wetrail-2026-27-season-events/",
+      "/desertweekend2026/",
+      "/kardamyli-trail-weekend-2026/",
+      "/kardamyli/",
+      "/polesworkshop2026/",
+      "/top-dolomites-trail-camp/",
+      "/makiya-trail-weekend-2026/",
+      "/ramon-crossing-2026/",
+      "/fridaytrail-ramon/"
+    ],
+    "evergreenArticles": [
+      "/run-navigate/",
+      "/hrm/",
+      "/running_in_circles/",
+      "/running-aging/",
+      "/running-poles/",
+      "/acclimatization/",
+      "/mental/",
+      "/mountain-run/",
+      "/empower/",
+      "/same-river-twice/",
+      "/winter-workshops/",
+      "/mountain-running-workshop-x2/"
+    ]
+  },
+  "planned301Redirects": [
+    { "source": "/health-wetrail/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/member-health/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/event-health-decleration/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/member-form/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/member-payment/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/member-welcome/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/user/:path*", "destination": "https://app.wetrail.co.il/", "permanent": true },
+    { "source": "/01_welcome-winter2023/:path*", "destination": "/2joinus/", "permanent": true },
+    { "source": "/02welcome-winter-2023/:path*", "destination": "/2joinus/", "permanent": true },
+    { "source": "/04welcome-winter-2023/:path*", "destination": "/2joinus/", "permanent": true },
+    { "source": "/_00winter-welcome-2023/:path*", "destination": "/2joinus/", "permanent": true },
+    { "source": "/landing_page_09_2022/:path*", "destination": "/2joinus/", "permanent": true },
+    { "source": "/mec-category/:path*", "destination": "/calendar/", "permanent": true },
+    { "source": "/tag/:path*", "destination": "/articles/", "permanent": true },
+    { "source": "/category/:path*", "destination": "/articles/", "permanent": true },
+    { "source": "/events/", "destination": "/calendar/", "permanent": true }
+  ]
+}
