@@ -69,6 +69,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
+  const [adminClassSearch, setAdminClassSearch] = useState('');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
   const [editingPlan, setEditingPlan] = useState<Plan | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
@@ -305,6 +306,14 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </button>
             </div>
 
+            <input
+              className="wt-input"
+              style={{ marginBottom: 14 }}
+              placeholder="חיפוש מהיר לפי שם מסלול או אירוע (למשל: אורן, סטף, רמון)..."
+              value={adminClassSearch}
+              onChange={(e) => setAdminClassSearch(e.target.value)}
+            />
+
             <div className="wt-admin-cols">
               {state.classes
                 .filter((c) =>
@@ -312,6 +321,15 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                     ? new Date(c.endsAt).getTime() >= Date.now()
                     : new Date(c.endsAt).getTime() < Date.now()
                 )
+                .filter((c) => {
+                  const q = adminClassSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    c.title.toLowerCase().includes(q) ||
+                    (c.description || '').toLowerCase().includes(q) ||
+                    (c.meetingPoint || '').toLowerCase().includes(q)
+                  );
+                })
                 .slice()
                 .sort((a, b) =>
                   adminClassesScope === 'upcoming'
