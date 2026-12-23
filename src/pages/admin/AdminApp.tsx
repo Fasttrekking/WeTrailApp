@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
-import type { ClassSession, HealthQuestionItem, Plan } from '../../types/wetrail';
+import { DEFAULT_EVENT_TYPES, type ClassSession, type HealthQuestionItem, type Plan } from '../../types/wetrail';
 import {
   buildWazeNavigationUrl,
   downloadGpxFile,
@@ -70,6 +70,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
   const [adminClassSearch, setAdminClassSearch] = useState('');
+  const [adminTypeFilter, setAdminTypeFilter] = useState<string>('all');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
   const [editingPlan, setEditingPlan] = useState<Plan | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
@@ -309,6 +310,37 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </button>
             </div>
 
+            {/* Category filter tabs: Regular / ShishiTrail / Weekly Route / Other / Custom */}
+            {(() => {
+              const allTypes = [
+                ...DEFAULT_EVENT_TYPES,
+                ...(state.settings.texts?.customEventTypes || []).filter(
+                  (ct) => !DEFAULT_EVENT_TYPES.some((d) => d.slug === ct.slug)
+                ),
+              ];
+              return (
+                <div className="wt-pills" style={{ marginTop: 4, marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className={`wt-pill ${adminTypeFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setAdminTypeFilter('all')}
+                  >
+                    הכול
+                  </button>
+                  {allTypes.map((et) => (
+                    <button
+                      key={et.slug}
+                      type="button"
+                      className={`wt-pill ${adminTypeFilter === et.slug ? 'active' : ''}`}
+                      onClick={() => setAdminTypeFilter(et.slug)}
+                    >
+                      {et.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+
             <input
               className="wt-input"
               style={{ marginBottom: 14 }}
@@ -319,11 +351,27 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
 
             <div className="wt-admin-cols">
               {(() => {
+                const allTypes = [
+                  ...DEFAULT_EVENT_TYPES,
+                  ...(state.settings.texts?.customEventTypes || []).filter(
+                    (ct) => !DEFAULT_EVENT_TYPES.some((d) => d.slug === ct.slug)
+                  ),
+                ];
+                const getTypeSlug = (c: ClassSession) =>
+                  c.eventTypeSlug || (c.kind === 'premium_event' ? 'other_events' : c.kind);
+                const getTypeLabel = (c: ClassSession) => {
+                  const slug = getTypeSlug(c);
+                  return allTypes.find((t) => t.slug === slug)?.label || getClassKindLabel(c.kind);
+                };
+
                 const filteredSorted = state.classes
                   .filter((c) =>
                     adminClassesScope === 'upcoming'
                       ? new Date(c.endsAt).getTime() >= Date.now()
                       : new Date(c.endsAt).getTime() < Date.now()
+                  )
+                  .filter((c) =>
+                    adminTypeFilter === 'all' ? true : getTypeSlug(c) === adminTypeFilter
                   )
                   .filter((c) => {
                     const q = adminClassSearch.trim().toLowerCase();
@@ -352,10 +400,11 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                 const entries: DisplayEntry[] = [];
                 if (adminClassesScope === 'upcoming') {
                   const regularBuckets = new Map<string, ClassSession[]>();
+                  // Group by seriesId OR (title + weekday) so DST 1-hour shifts NEVER split a recurring regular cycle!
                   const getRegKey = (c: ClassSession) => {
                     if (c.seriesId) return `ser:${c.seriesId}`;
                     const d = new Date(c.startsAt);
-                    return `auto:${c.title.trim().toLowerCase()}|d${d.getDay()}|${d.getHours()}:${d.getMinutes()}`;
+                    return `auto:${c.title.trim().toLowerCase()}|d${d.getDay()}`;
                   };
 
                   filteredSorted.forEach((c) => {
@@ -459,7 +508,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                                   : ''
                           }`}
                         >
-                          {cls.status === 'cancelled' ? 'בוטל ע״י המועדון' : getClassKindLabel(cls.kind)}
+                          {cls.status === 'cancelled' ? 'בוטל ע״י המועדון' : getTypeLabel(cls)}
                         </span>
                         {cls.publishToApp ? (
                           <span className="wt-chip wt-chip--ok">

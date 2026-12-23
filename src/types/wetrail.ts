@@ -137,12 +137,26 @@ export interface RouteGroup {
   gpxContent?: string;
 }
 
+export interface CustomEventTypeItem {
+  slug: string;
+  label: string;
+  baseKind: ClassKind;
+}
+
+export const DEFAULT_EVENT_TYPES: CustomEventTypeItem[] = [
+  { slug: 'regular', label: 'אימונים רגילים', baseKind: 'regular' },
+  { slug: 'shishitrail', label: 'שישיטרייל', baseKind: 'shishitrail' },
+  { slug: 'weekly_route', label: 'מסלול אחד בשבוע', baseKind: 'shishitrail' },
+  { slug: 'other_events', label: 'אימונים ואירועים אחרים', baseKind: 'premium_event' },
+];
+
 export interface ClassSession {
   id: string;
   seriesId?: string;
   isRecurring?: boolean;
   recurringLabel?: string;
   kind: ClassKind;
+  eventTypeSlug?: string;
   title: string;
   description: string;
   trainerId: string;
@@ -271,6 +285,7 @@ export interface AppTexts {
   healthConsentText?: string;
   adminAlertEmail?: string;
   googleSheetsWebhookUrl?: string;
+  customEventTypes?: CustomEventTypeItem[];
 }
 
 export interface ClubSettings {

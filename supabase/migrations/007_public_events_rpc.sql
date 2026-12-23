@@ -1,12 +1,15 @@
 -- 007_public_events_rpc.sql
--- Safe public RPC for WeTrailSite Calendar & Homepage!
--- Exposes ONLY upcoming events marked publish_to_website = true and status = 'scheduled'.
+-- Safe public RPC for WeTrailSite Calendar & Archive!
+-- Exposes ONLY events marked publish_to_website = true and status = 'scheduled'.
 -- STRICTLY NEVER exposes meeting_point, waze_url, or gpx_files (which remain gated inside WeTrailApp).
+
+drop function if exists public.get_public_website_events();
 
 create or replace function public.get_public_website_events()
 returns table (
   id uuid,
   kind text,
+  event_type_slug text,
   title text,
   description text,
   trainer_name text,
@@ -29,6 +32,10 @@ as $$
   select
     c.id,
     c.kind,
+    coalesce(
+      case when jsonb_typeof(c.gpx_files) = 'object' then c.gpx_files->>'eventTypeSlug' else null end,
+      case when c.kind = 'premium_event' then 'other_events' else c.kind end
+    ) as event_type_slug,
     c.title,
     c.description,
     c.trainer_name,

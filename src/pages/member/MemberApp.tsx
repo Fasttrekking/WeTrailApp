@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
+import { DEFAULT_EVENT_TYPES } from '../../types/wetrail';
 import {
   getMemberActiveSubscription,
   getMemberShishiTrailGifts,
@@ -47,6 +48,7 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(state.plans[0]?.id ?? '');
+  const [memberTypeFilter, setMemberTypeFilter] = useState<string>('all');
   const [upayRequest, setUpayRequest] = useState<UpayCheckoutRequest | null>(null);
   const [showHealthModal, setShowHealthModal] = useState<boolean>(false);
 
@@ -97,12 +99,25 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
 
   const featuredEvent = visibleClasses.find((c) => c.kind === 'premium_event' && c.featured);
 
+  const allEventTypes = [
+    ...DEFAULT_EVENT_TYPES,
+    ...(state.settings.texts?.customEventTypes || []).filter(
+      (ct) => !DEFAULT_EVENT_TYPES.some((d) => d.slug === ct.slug)
+    ),
+  ];
+  const getTypeSlug = (c: { kind: string; eventTypeSlug?: string }) =>
+    c.eventTypeSlug || (c.kind === 'premium_event' ? 'other_events' : c.kind);
+
   const selectedDay = daysStrip[selectedDayIndex];
   const dayClasses = visibleClasses.filter(
-    (c) => new Date(c.startsAt).toDateString() === selectedDay.key
+    (c) =>
+      new Date(c.startsAt).toDateString() === selectedDay.key &&
+      (memberTypeFilter === 'all' || getTypeSlug(c) === memberTypeFilter)
   );
   const specialAndShishi = visibleClasses.filter(
-    (c) => c.kind === 'shishitrail' || c.kind === 'premium_event'
+    (c) =>
+      (c.kind === 'shishitrail' || c.kind === 'premium_event' || getTypeSlug(c) !== 'regular') &&
+      (memberTypeFilter === 'all' || getTypeSlug(c) === memberTypeFilter)
   );
   const selectedClass = selectedClassId
     ? visibleClasses.find((c) => c.id === selectedClassId) ?? null
@@ -306,6 +321,26 @@ export const MemberApp: React.FC<Props> = ({ onSwitchToAdmin }) => {
                 </button>
               </div>
             ) : null}
+
+            <div className="wt-pills" style={{ marginTop: 12, marginBottom: 6 }}>
+              <button
+                type="button"
+                className={`wt-pill ${memberTypeFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setMemberTypeFilter('all')}
+              >
+                הכול
+              </button>
+              {allEventTypes.map((et) => (
+                <button
+                  key={et.slug}
+                  type="button"
+                  className={`wt-pill ${memberTypeFilter === et.slug ? 'active' : ''}`}
+                  onClick={() => setMemberTypeFilter(et.slug)}
+                >
+                  {et.label}
+                </button>
+              ))}
+            </div>
 
             <div className="wt-sec">
               <span>{formatDateFull(selectedDay.date.toISOString())}</span>

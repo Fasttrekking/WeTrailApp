@@ -991,7 +991,24 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
     });
     if (API_MODE === 'supabase') {
-      void persistSaveClassLive(saved);
+      void persistSaveClassLive(saved)
+        .then((persisted) => {
+          if (persisted.id !== id || persisted.coverImageUrl !== saved.coverImageUrl) {
+            setState((prev) => ({
+              ...prev,
+              classes: prev.classes.map((c) =>
+                c.id === id
+                  ? {
+                      ...c,
+                      id: persisted.id,
+                      coverImageUrl: persisted.coverImageUrl ?? c.coverImageUrl,
+                    }
+                  : c
+              ),
+            }));
+          }
+        })
+        .catch(() => undefined);
     }
     const channels = [
       saved.publishToApp ? 'אפליקציה' : null,

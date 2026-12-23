@@ -253,7 +253,13 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
 
     const isMetaObj = Boolean(rawGpx && !Array.isArray(rawGpx) && typeof rawGpx === 'object');
     const isRecurringFlag = isMetaObj ? Boolean(rawGpx.isRecurring) : Boolean(c.series_id);
-    const seriesKey = (isMetaObj && typeof rawGpx.seriesKey === 'string' ? rawGpx.seriesKey : undefined) || c.series_id || undefined;
+    const seriesKey =
+      (isMetaObj && typeof rawGpx.seriesKey === 'string' ? rawGpx.seriesKey : undefined) ||
+      c.series_id ||
+      undefined;
+    const eventTypeSlug =
+      (isMetaObj && typeof rawGpx.eventTypeSlug === 'string' ? rawGpx.eventTypeSlug : undefined) ||
+      (c.kind === 'premium_event' ? 'other_events' : c.kind);
 
     return {
       id: c.id,
@@ -261,6 +267,7 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
       isRecurring: isRecurringFlag,
       recurringLabel: isRecurringFlag ? 'אימון שבועי קבוע' : undefined,
       kind: c.kind,
+      eventTypeSlug,
       title: c.title,
       description: c.description ?? '',
       trainerId: c.trainer_id ?? '',
@@ -576,21 +583,50 @@ export async function persistBookingLive(booking: {
   });
 }
 
-export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const [header, b64] = dataUrl.split(',');
+    if (!b64) return null;
+    const mimeMatch = header.match(/data:([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+export async function persistSaveClassLive(
+  cls: ClassSession
+): Promise<{ id: string; coverImageUrl?: string }> {
   const client = assertClient();
 
   let coverUrl = cls.coverImageUrl ?? null;
-  // If user uploaded a local image (DataURL), upload to Supabase Storage 'event-covers'
+  // If user uploaded a local image (DataURL), upload cleanly to Supabase Storage 'event-covers'
   if (coverUrl && coverUrl.startsWith('data:image/')) {
-    const res = await fetch(coverUrl);
-    const blob = await res.blob();
-    const ext = blob.type.split('/')[1] || 'jpg';
-    const path = `covers/${Date.now()}.${ext}`;
-    const { error } = await client.storage.from('event-covers').upload(path, blob, { upsert: true });
-    if (!error) {
-      const { data } = client.storage.from('event-covers').getPublicUrl(path);
-      coverUrl = data.publicUrl;
+    try {
+      const blob = dataUrlToBlob(coverUrl);
+      if (blob) {
+        const ext = (blob.type.split('/')[1] || 'jpeg').replace('jpeg', 'jpg');
+        const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const path = `covers/${uniqueSuffix}.${ext}`;
+        const { error } = await client.storage
+          .from('event-covers')
+          .upload(path, blob, { upsert: false, contentType: blob.type });
+        if (!error) {
+          const { data } = client.storage.from('event-covers').getPublicUrl(path);
+          if (data?.publicUrl) coverUrl = data.publicUrl;
+        }
+      }
+    } catch {
+      // Fallback: keep compressed DataURL directly in cover_image_url so image ALWAYS displays!
     }
+  } else if (coverUrl && /^http:\/\/(www\.)?wetrail\.co\.il/i.test(coverUrl)) {
+    coverUrl = coverUrl.replace(/^http:\/\//i, 'https://');
   }
 
   const row = {
@@ -606,20 +642,15 @@ export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
     cover_image_url: coverUrl,
     meeting_point: cls.meetingPoint,
     waze_url: cls.wazeUrl,
-    // Store routeGroups + trainerIds + recurring metadata alongside gpxFiles inside gpx_files JSONB (zero SQL migration needed!)
-    gpx_files:
-      cls.routeGroups?.length ||
-      (cls.trainerIds && cls.trainerIds.length > 0) ||
-      cls.isRecurring ||
-      cls.seriesId
-        ? {
-            files: cls.gpxFiles,
-            routeGroups: cls.routeGroups ?? [],
-            trainerIds: cls.trainerIds ?? (cls.trainerId ? [cls.trainerId] : []),
-            isRecurring: Boolean(cls.isRecurring),
-            seriesKey: cls.seriesId ?? null,
-          }
-        : cls.gpxFiles,
+    // Store routeGroups + trainerIds + recurring + custom eventTypeSlug inside gpx_files JSONB (zero SQL migration needed!)
+    gpx_files: {
+      files: cls.gpxFiles,
+      routeGroups: cls.routeGroups ?? [],
+      trainerIds: cls.trainerIds ?? (cls.trainerId ? [cls.trainerId] : []),
+      isRecurring: Boolean(cls.isRecurring),
+      seriesKey: cls.seriesId ?? null,
+      eventTypeSlug: cls.eventTypeSlug ?? (cls.kind === 'premium_event' ? 'other_events' : cls.kind),
+    },
     registration_mode: cls.registrationMode,
     landing_url: cls.landingUrl ?? null,
     pricing_mode: cls.pricingMode,
@@ -639,11 +670,12 @@ export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
     location_visible_at: cls.locationVisibleAt ?? null,
   };
 
-  // UUID check: if existing UUID, update; else insert
+  // UUID check: if existing UUID, update; else insert and return the generated UUID!
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cls.id);
   if (isUuid) {
     await client.from('classes').update(row).eq('id', cls.id);
-  } else {
-    await client.from('classes').insert(row);
+    return { id: cls.id, coverImageUrl: coverUrl ?? undefined };
   }
+  const { data } = await client.from('classes').insert(row).select('id').single();
+  return { id: data?.id || cls.id, coverImageUrl: coverUrl ?? undefined };
 }

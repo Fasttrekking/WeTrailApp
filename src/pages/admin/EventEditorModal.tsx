@@ -15,12 +15,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type {
-  ClassKind,
-  ClassSession,
-  PricingMode,
-  RegistrationMode,
-  RouteGroup,
+import {
+  DEFAULT_EVENT_TYPES,
+  type ClassKind,
+  type ClassSession,
+  type CustomEventTypeItem,
+  type PricingMode,
+  type RegistrationMode,
+  type RouteGroup,
 } from '../../types/wetrail';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { compressImageFile, generateWhatsAppPost, normalizeExternalUrl } from '../../utils/formatters';
@@ -70,11 +72,26 @@ function createDefaultRouteGroups(existing?: RouteGroup[]): RouteGroup[] {
 }
 
 export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurrences, onClose }) => {
-  const { state, saveClass, showToast } = useWeTrail();
+  const { state, saveClass, updateSettings, showToast } = useWeTrail();
   const isSeriesEdit = Boolean(seriesOccurrences && seriesOccurrences.length > 1);
   const trainers = state.members.filter((m) => m.role === 'admin' || m.role === 'trainer');
 
+  const allEventTypes: CustomEventTypeItem[] = [
+    ...DEFAULT_EVENT_TYPES,
+    ...(state.settings.texts?.customEventTypes || []).filter(
+      (ct) => !DEFAULT_EVENT_TYPES.some((d) => d.slug === ct.slug)
+    ),
+  ];
+
   const [kind, setKind] = useState<ClassKind>(initialClass?.kind ?? 'shishitrail');
+  const [eventTypeSlug, setEventTypeSlug] = useState<string>(
+    initialClass?.eventTypeSlug ||
+      (initialClass?.kind === 'premium_event'
+        ? 'other_events'
+        : initialClass?.kind || 'shishitrail')
+  );
+  const [addingType, setAddingType] = useState(false);
+  const [newTypeName, setNewTypeName] = useState('');
   const [title, setTitle] = useState(initialClass?.title ?? '');
   const [startsAt, setStartsAt] = useState(toLocalDateTimeInput(initialClass?.startsAt));
   const [endsAt, setEndsAt] = useState(
@@ -209,11 +226,44 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
     }
   };
 
+  const handleEventTypeSelect = (typeItem: CustomEventTypeItem) => {
+    setEventTypeSlug(typeItem.slug);
+    handleKindChange(typeItem.baseKind);
+  };
+
+  const handleAddCustomType = () => {
+    const label = newTypeName.trim();
+    if (!label) return;
+    const slug =
+      label
+        .toLowerCase()
+        .replace(/[^\u0590-\u05ffa-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || `type-${Date.now().toString(36).slice(-4)}`;
+    const nextItem: CustomEventTypeItem = {
+      slug,
+      label,
+      baseKind: 'premium_event',
+    };
+    const existing = state.settings.texts?.customEventTypes || [];
+    if (!allEventTypes.some((t) => t.slug === slug)) {
+      updateSettings({
+        texts: {
+          ...state.settings.texts,
+          customEventTypes: [...existing, nextItem],
+        },
+      });
+    }
+    handleEventTypeSelect(nextItem);
+    setNewTypeName('');
+    setAddingType(false);
+    showToast(`נוסף סוג חדש "${label}" — יקבל גם עמוד ארכיון נפרד באתר!`);
+  };
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, 1000);
+      const compressed = await compressImageFile(file, 800);
       setCoverImageUrl(compressed);
       showToast('התמונה נטענה והותאמה לנייד בהצלחה');
     } catch {
@@ -229,6 +279,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
     return {
       id: initialClass?.id,
       kind,
+      eventTypeSlug,
       title: title.trim() || 'אימון חדש',
       description: description.trim(),
       trainerId: selectedTrainerIds[0] ?? trainers[0]?.id ?? '',
@@ -385,30 +436,47 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
               וכו׳) יחול אוטומטית על כל {seriesOccurrences?.length} המופעים הקרובים בסדרה!
             </div>
           ) : null}
-          {/* 1. Type Switcher */}
-          <div className="wt-seg">
+          {/* 1. Dynamic Event Type Switcher (Regular / ShishiTrail / Weekly Route / Other / Custom!) */}
+          <label className="wt-label" style={{ marginTop: 4 }}>
+            סוג האימון / אירוע (קובע גם את עמוד הארכיון הייעודי באתר)
+          </label>
+          <div className="wt-pills" style={{ marginTop: 4, marginBottom: 8 }}>
+            {allEventTypes.map((et) => (
+              <button
+                key={et.slug}
+                type="button"
+                className={`wt-pill ${eventTypeSlug === et.slug ? 'active' : ''}`}
+                onClick={() => handleEventTypeSelect(et)}
+              >
+                {et.label}
+              </button>
+            ))}
             <button
               type="button"
-              className={kind === 'regular' ? 'active' : ''}
-              onClick={() => handleKindChange('regular')}
+              className="wt-pill"
+              style={{ borderStyle: 'dashed', color: '#E4705A', borderColor: '#E4705A' }}
+              onClick={() => setAddingType((v) => !v)}
             >
-              אימון רגיל
-            </button>
-            <button
-              type="button"
-              className={kind === 'shishitrail' ? 'active' : ''}
-              onClick={() => handleKindChange('shishitrail')}
-            >
-              שישיטרייל
-            </button>
-            <button
-              type="button"
-              className={kind === 'premium_event' ? 'active' : ''}
-              onClick={() => handleKindChange('premium_event')}
-            >
-              אירוע פרימיום
+              + הוספת סוג אימון חדש
             </button>
           </div>
+          {addingType ? (
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <input
+                className="wt-input"
+                placeholder="שם הסוג החדש (למשל: ריצות לילה / סדנאות מקלות / מחנות)"
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+              />
+              <button
+                type="button"
+                className="wt-btn wt-btn--sm"
+                onClick={handleAddCustomType}
+              >
+                הוספה
+              </button>
+            </div>
+          ) : null}
 
           {agentOpenMode !== 'closed' ? (
             <EventCopyAgent
