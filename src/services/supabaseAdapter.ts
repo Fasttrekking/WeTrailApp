@@ -251,8 +251,15 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
           ? [c.trainer_id]
           : [];
 
+    const isMetaObj = Boolean(rawGpx && !Array.isArray(rawGpx) && typeof rawGpx === 'object');
+    const isRecurringFlag = isMetaObj ? Boolean(rawGpx.isRecurring) : Boolean(c.series_id);
+    const seriesKey = (isMetaObj && typeof rawGpx.seriesKey === 'string' ? rawGpx.seriesKey : undefined) || c.series_id || undefined;
+
     return {
       id: c.id,
+      seriesId: seriesKey,
+      isRecurring: isRecurringFlag,
+      recurringLabel: isRecurringFlag ? 'אימון שבועי קבוע' : undefined,
       kind: c.kind,
       title: c.title,
       description: c.description ?? '',
@@ -599,13 +606,18 @@ export async function persistSaveClassLive(cls: ClassSession): Promise<void> {
     cover_image_url: coverUrl,
     meeting_point: cls.meetingPoint,
     waze_url: cls.wazeUrl,
-    // Store routeGroups + trainerIds alongside gpxFiles inside gpx_files JSONB (zero SQL migration needed!)
+    // Store routeGroups + trainerIds + recurring metadata alongside gpxFiles inside gpx_files JSONB (zero SQL migration needed!)
     gpx_files:
-      cls.routeGroups?.length || (cls.trainerIds && cls.trainerIds.length > 0)
+      cls.routeGroups?.length ||
+      (cls.trainerIds && cls.trainerIds.length > 0) ||
+      cls.isRecurring ||
+      cls.seriesId
         ? {
             files: cls.gpxFiles,
             routeGroups: cls.routeGroups ?? [],
             trainerIds: cls.trainerIds ?? (cls.trainerId ? [cls.trainerId] : []),
+            isRecurring: Boolean(cls.isRecurring),
+            seriesKey: cls.seriesId ?? null,
           }
         : cls.gpxFiles,
     registration_mode: cls.registrationMode,

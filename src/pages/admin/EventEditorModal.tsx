@@ -28,6 +28,7 @@ import { EventCopyAgent } from '../../components/EventCopyAgent';
 
 interface Props {
   initialClass?: ClassSession | null;
+  seriesOccurrences?: ClassSession[];
   onClose: () => void;
 }
 
@@ -68,8 +69,9 @@ function createDefaultRouteGroups(existing?: RouteGroup[]): RouteGroup[] {
   return defaults.map((def) => existing.find((e) => e.id === def.id) ?? def);
 }
 
-export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => {
+export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurrences, onClose }) => {
   const { state, saveClass, showToast } = useWeTrail();
+  const isSeriesEdit = Boolean(seriesOccurrences && seriesOccurrences.length > 1);
   const trainers = state.members.filter((m) => m.role === 'admin' || m.role === 'trainer');
 
   const [kind, setKind] = useState<ClassKind>(initialClass?.kind ?? 'shishitrail');
@@ -273,10 +275,42 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
       return;
     }
     const baseDraft = buildDraftObject();
+
+    // Case 1: Bulk-editing an entire recurring regular training series (1 edit updates ALL upcoming occurrences!)
+    if (isSeriesEdit && seriesOccurrences && seriesOccurrences.length > 1) {
+      const editedStart = new Date(startsAt);
+      const editedEnd = new Date(endsAt);
+      const durationMs = Math.max(15 * 60000, editedEnd.getTime() - editedStart.getTime());
+      const seriesKey =
+        initialClass?.seriesId || `ser-${Date.now()}`;
+
+      seriesOccurrences.forEach((occ) => {
+        const occStart = new Date(occ.startsAt);
+        occStart.setHours(editedStart.getHours(), editedStart.getMinutes(), 0, 0);
+        const occEnd = new Date(occStart.getTime() + durationMs);
+        saveClass({
+          ...baseDraft,
+          id: occ.id,
+          seriesId: seriesKey,
+          isRecurring: true,
+          recurringLabel: 'אימון שבועי קבוע',
+          startsAt: occStart.toISOString(),
+          endsAt: occEnd.toISOString(),
+        });
+      });
+      showToast(
+        `עודכנו כל ${seriesOccurrences.length} המופעים בסדרה "${baseDraft.title}" בבת אחת!`
+      );
+      onClose();
+      return;
+    }
+
+    // Case 2: Creating a brand-new recurring weekly training series
     if (!initialClass && isRecurring && kind !== 'premium_event' && repeatWeeks > 1) {
       const baseStart = new Date(startsAt);
       const baseEnd = new Date(endsAt);
       const batchStamp = Date.now();
+      const seriesKey = `ser-${batchStamp}`;
       for (let w = 0; w < repeatWeeks; w += 1) {
         const s = new Date(baseStart.getTime());
         const en = new Date(baseEnd.getTime());
@@ -285,6 +319,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
         saveClass({
           ...baseDraft,
           id: `cls-${batchStamp}-w${w}`,
+          seriesId: seriesKey,
           startsAt: s.toISOString(),
           endsAt: en.toISOString(),
           isRecurring: true,
@@ -292,9 +327,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
         });
       }
       showToast(
-        `נוצרו ${repeatWeeks} אימונים שבועיים קבועים של "${baseDraft.title}" (מסונכרן לאפליקציה${
-          baseDraft.publishToWebsite ? ' וללוח השנה באתר' : ''
-        })!`
+        `נוצרו ${repeatWeeks} אימונים שבועיים קבועים של "${baseDraft.title}" (מוצגים ככרטיס מחזורי אחד בניהול)!`
       );
     } else {
       saveClass(baseDraft);
@@ -320,7 +353,11 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
       <div className="wt-modal" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
         <div className="wt-row" style={{ marginBottom: 12 }}>
           <h2 className="wt-title" style={{ fontSize: 20, margin: 0 }}>
-            {initialClass ? 'עריכה ופרסום אירוע / אימון' : 'אימון או אירוע חדש'}
+            {isSeriesEdit
+              ? `עריכת אימון מחזורי קבוע (${seriesOccurrences?.length} מופעים)`
+              : initialClass
+                ? 'עריכה ופרסום אירוע / אימון'
+                : 'אימון או אירוע חדש'}
           </h2>
           <button
             type="button"
@@ -333,6 +370,21 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
         </div>
 
         <form onSubmit={handleSubmit}>
+          {isSeriesEdit ? (
+            <div
+              className="wt-card"
+              style={{
+                marginBottom: 12,
+                background: 'var(--wt-coral-soft)',
+                borderColor: 'var(--wt-coral)',
+                fontSize: 13.5,
+                fontWeight: 700,
+              }}
+            >
+              🔄 עריכה מרוכזת: כל שינוי שתבצעי כאן (שם, תיאור, שעה, מאמנים, נקודת מפגש, פרסום לאתר
+              וכו׳) יחול אוטומטית על כל {seriesOccurrences?.length} המופעים הקרובים בסדרה!
+            </div>
+          ) : null}
           {/* 1. Type Switcher */}
           <div className="wt-seg">
             <button

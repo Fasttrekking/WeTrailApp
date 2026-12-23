@@ -73,6 +73,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
   const [editingPlan, setEditingPlan] = useState<Plan | null | undefined>(undefined);
   const [cancelConfirmClass, setCancelConfirmClass] = useState<ClassSession | null>(null);
+  const [cancelConfirmSeries, setCancelConfirmSeries] = useState<ClassSession[] | null>(null);
+  const [editingSeries, setEditingSeries] = useState<ClassSession[] | undefined>(undefined);
+  const [expandedSeriesKeys, setExpandedSeriesKeys] = useState<Record<string, boolean>>({});
   const [expandedHealthId, setExpandedHealthId] = useState<string | null>(null);
   const [clubCutoff, setClubCutoff] = useState(String(state.settings.cancelCutoffHours));
   const [websiteUrl, setWebsiteUrl] = useState(state.settings.websiteUrl);
@@ -315,33 +318,110 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
             />
 
             <div className="wt-admin-cols">
-              {state.classes
-                .filter((c) =>
-                  adminClassesScope === 'upcoming'
-                    ? new Date(c.endsAt).getTime() >= Date.now()
-                    : new Date(c.endsAt).getTime() < Date.now()
-                )
-                .filter((c) => {
-                  const q = adminClassSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    c.title.toLowerCase().includes(q) ||
-                    (c.description || '').toLowerCase().includes(q) ||
-                    (c.meetingPoint || '').toLowerCase().includes(q)
+              {(() => {
+                const filteredSorted = state.classes
+                  .filter((c) =>
+                    adminClassesScope === 'upcoming'
+                      ? new Date(c.endsAt).getTime() >= Date.now()
+                      : new Date(c.endsAt).getTime() < Date.now()
+                  )
+                  .filter((c) => {
+                    const q = adminClassSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      c.title.toLowerCase().includes(q) ||
+                      (c.description || '').toLowerCase().includes(q) ||
+                      (c.meetingPoint || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .slice()
+                  .sort((a, b) =>
+                    adminClassesScope === 'upcoming'
+                      ? new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
+                      : new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
                   );
-                })
-                .slice()
-                .sort((a, b) =>
-                  adminClassesScope === 'upcoming'
-                    ? new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
-                    : new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime()
-                )
-                .map((cls) => {
+
+                // Collapse recurring REGULAR trainings into ONE Master Card in upcoming admin view!
+                type DisplayEntry = {
+                  key: string;
+                  primary: ClassSession;
+                  seriesOccurrences: ClassSession[];
+                  isMasterRecurring: boolean;
+                };
+
+                const entries: DisplayEntry[] = [];
+                if (adminClassesScope === 'upcoming') {
+                  const regularBuckets = new Map<string, ClassSession[]>();
+                  const getRegKey = (c: ClassSession) => {
+                    if (c.seriesId) return `ser:${c.seriesId}`;
+                    const d = new Date(c.startsAt);
+                    return `auto:${c.title.trim().toLowerCase()}|d${d.getDay()}|${d.getHours()}:${d.getMinutes()}`;
+                  };
+
+                  filteredSorted.forEach((c) => {
+                    if (c.kind === 'regular' && c.status === 'scheduled') {
+                      const k = getRegKey(c);
+                      const arr = regularBuckets.get(k) || [];
+                      arr.push(c);
+                      regularBuckets.set(k, arr);
+                    }
+                  });
+
+                  const emittedKeys = new Set<string>();
+                  filteredSorted.forEach((c) => {
+                    if (c.kind === 'regular' && c.status === 'scheduled') {
+                      const k = getRegKey(c);
+                      const group = regularBuckets.get(k) || [c];
+                      if (group.length > 1 || c.isRecurring) {
+                        if (emittedKeys.has(k)) return;
+                        emittedKeys.add(k);
+                        entries.push({
+                          key: k,
+                          primary: group[0],
+                          seriesOccurrences: group,
+                          isMasterRecurring: true,
+                        });
+                        return;
+                      }
+                    }
+                    entries.push({
+                      key: c.id,
+                      primary: c,
+                      seriesOccurrences: [c],
+                      isMasterRecurring: false,
+                    });
+                  });
+                } else {
+                  filteredSorted.forEach((c) => {
+                    entries.push({
+                      key: c.id,
+                      primary: c,
+                      seriesOccurrences: [c],
+                      isMasterRecurring: false,
+                    });
+                  });
+                }
+
+                const hebDays = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+
+                return entries.map((entry) => {
+                  const cls = entry.primary;
                   const booked = state.bookings.filter(
                     (b) => b.classId === cls.id && (b.status === 'booked' || b.status === 'attended')
                   ).length;
+                  const isExpanded = Boolean(expandedSeriesKeys[entry.key]);
+                  const dayLabel = hebDays[new Date(cls.startsAt).getDay()];
+
                   return (
-                    <div key={cls.id} className="wt-card">
+                    <div
+                      key={entry.key}
+                      className="wt-card"
+                      style={
+                        entry.isMasterRecurring
+                          ? { borderColor: 'var(--wt-coral)', borderWidth: 1.5 }
+                          : undefined
+                      }
+                    >
                       {cls.coverImageUrl ? (
                         <img
                           src={cls.coverImageUrl}
@@ -357,10 +437,17 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                         </span>
                       </div>
                       <div className="wt-meta">
-                        {formatDateFull(cls.startsAt)} · {cls.trainerName} · רשומים {booked}/{cls.capacity}
+                        {entry.isMasterRecurring
+                          ? `כל יום ${dayLabel} · מופע קרוב: ${formatDateFull(cls.startsAt)} · ${cls.trainerName} · רשומים לקרוב ${booked}/${cls.capacity}`
+                          : `${formatDateFull(cls.startsAt)} · ${cls.trainerName} · רשומים ${booked}/${cls.capacity}`}
                       </div>
 
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                        {entry.isMasterRecurring ? (
+                          <span className="wt-chip wt-chip--coral">
+                            🔄 אימון מחזורי קבוע · {entry.seriesOccurrences.length} מופעים קרובים
+                          </span>
+                        ) : null}
                         <span
                           className={`wt-chip ${
                             cls.status === 'cancelled'
@@ -397,42 +484,137 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                         ) : null}
                       </div>
 
-                      {/* Ilan's quick actions: Duplicate, Edit, Share WhatsApp, Cancel */}
+                      {/* Quick actions: Master Recurring Series Edit vs Individual Class Edit */}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-                        <button
-                          type="button"
-                          className="wt-btn wt-btn--sm"
-                          onClick={() => handleDuplicate(cls.id)}
-                        >
-                          <Copy size={13} /> שכפל אירוע
-                        </button>
-                        <button
-                          type="button"
-                          className="wt-btn wt-btn--outline wt-btn--sm"
-                          onClick={() => setEditingClass(cls)}
-                        >
-                          עריכה ופרסום
-                        </button>
-                        <button
-                          type="button"
-                          className="wt-btn wt-btn--outline wt-btn--sm"
-                          onClick={() => handleCopyWa(cls)}
-                        >
-                          <MessageCircle size={13} /> וואטסאפ
-                        </button>
-                        {cls.status !== 'cancelled' ? (
-                          <button
-                            type="button"
-                            className="wt-btn wt-btn--danger wt-btn--sm"
-                            onClick={() => setCancelConfirmClass(cls)}
-                          >
-                            <Trash2 size={13} /> ביטול אימון
-                          </button>
-                        ) : null}
+                        {entry.isMasterRecurring && entry.seriesOccurrences.length > 1 ? (
+                          <>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--sm"
+                              onClick={() => {
+                                setEditingSeries(entry.seriesOccurrences);
+                                setEditingClass(cls);
+                              }}
+                            >
+                              🔄 עריכת כל הסדרה ({entry.seriesOccurrences.length})
+                            </button>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                              onClick={() =>
+                                setExpandedSeriesKeys((prev) => ({
+                                  ...prev,
+                                  [entry.key]: !prev[entry.key],
+                                }))
+                              }
+                            >
+                              {isExpanded ? 'הסתר תאריכים' : `תאריכים בודדים (${entry.seriesOccurrences.length})`}
+                            </button>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--danger wt-btn--sm"
+                              onClick={() => setCancelConfirmSeries(entry.seriesOccurrences)}
+                            >
+                              <Trash2 size={13} /> ביטול הסדרה
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--sm"
+                              onClick={() => handleDuplicate(cls.id)}
+                            >
+                              <Copy size={13} /> שכפל אירוע
+                            </button>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                              onClick={() => {
+                                setEditingSeries(undefined);
+                                setEditingClass(cls);
+                              }}
+                            >
+                              עריכה ופרסום
+                            </button>
+                            <button
+                              type="button"
+                              className="wt-btn wt-btn--outline wt-btn--sm"
+                              onClick={() => handleCopyWa(cls)}
+                            >
+                              <MessageCircle size={13} /> וואטסאפ
+                            </button>
+                            {cls.status !== 'cancelled' ? (
+                              <button
+                                type="button"
+                                className="wt-btn wt-btn--danger wt-btn--sm"
+                                onClick={() => setCancelConfirmClass(cls)}
+                              >
+                                <Trash2 size={13} /> ביטול אימון
+                              </button>
+                            ) : null}
+                          </>
+                        )}
                       </div>
+
+                      {/* Expandable list of individual dates inside the Master Recurring Series */}
+                      {entry.isMasterRecurring && isExpanded ? (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--wt-border)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                          }}
+                        >
+                          {entry.seriesOccurrences.map((occ) => (
+                            <div
+                              key={occ.id}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                                padding: '6px 10px',
+                                borderRadius: 10,
+                                background: 'var(--wt-surface-subtle)',
+                                fontSize: 13,
+                              }}
+                            >
+                              <span>
+                                <strong>{formatDateFull(occ.startsAt)}</strong> · {formatTime(occ.startsAt)}
+                              </span>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="wt-pill"
+                                  style={{ fontSize: 11.5, padding: '3px 9px' }}
+                                  onClick={() => {
+                                    setEditingSeries(undefined);
+                                    setEditingClass(occ);
+                                  }}
+                                >
+                                  ערוך תאריך זה
+                                </button>
+                                <button
+                                  type="button"
+                                  className="wt-pill"
+                                  style={{ fontSize: 11.5, padding: '3px 9px', color: '#b42318' }}
+                                  onClick={() => setCancelConfirmClass(occ)}
+                                >
+                                  בטל
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   );
-                })}
+                });
+              })()}
             </div>
           </>
         ) : null}
@@ -1351,8 +1533,49 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
       {editingClass !== undefined ? (
         <EventEditorModal
           initialClass={editingClass}
-          onClose={() => setEditingClass(undefined)}
+          seriesOccurrences={editingSeries}
+          onClose={() => {
+            setEditingClass(undefined);
+            setEditingSeries(undefined);
+          }}
         />
+      ) : null}
+
+      {/* Cancel Entire Recurring Series Confirmation Modal */}
+      {cancelConfirmSeries ? (
+        <div className="wt-modal-backdrop" onClick={() => setCancelConfirmSeries(null)}>
+          <div className="wt-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="wt-title" style={{ fontSize: 20 }}>
+              ביטול כל הסדרה המחזורית
+            </div>
+            <p className="wt-meta" style={{ fontSize: 14, marginTop: 10 }}>
+              האם לבטל את כל <strong>{cancelConfirmSeries.length} המופעים הקרובים</strong> של{' '}
+              <strong>{cancelConfirmSeries[0]?.title}</strong>?
+              <br />
+              כל הנרשמים יקבלו אוטומטית החזר מלא של מכסה / ניקוב.
+            </p>
+            <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+              <button
+                type="button"
+                className="wt-btn wt-btn--danger"
+                onClick={() => {
+                  cancelConfirmSeries.forEach((occ) => cancelClassByClub(occ.id));
+                  setCancelConfirmSeries(null);
+                  showToast(`בוטלו כל ${cancelConfirmSeries.length} המופעים בסדרה.`);
+                }}
+              >
+                אישור ביטול כל הסדרה
+              </button>
+              <button
+                type="button"
+                className="wt-btn wt-btn--outline"
+                onClick={() => setCancelConfirmSeries(null)}
+              >
+                חזרה
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {/* Create / Edit Subscription Plan or Product Modal */}

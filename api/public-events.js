@@ -1,12 +1,12 @@
 // Vercel Serverless Function: GET /api/public-events
-// Public CORS-enabled feed for WordPress site (wetrail.co.il).
-// Returns ONLY upcoming events marked publish_to_website = true (ShishiTrail & non-routine / Landing Page events)
+// Public CORS-enabled feed for WeTrailSite (wetrail.co.il).
+// Returns ONLY upcoming events marked publish_to_website = true (Midweek trainings, ShishiTrail & Special events)
 // STRICTLY excludes meeting_point, waze_url, and gpx_files (which remain gated inside WeTrailApp!).
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=120');
+  res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -17,6 +17,25 @@ export default async function handler(req, res) {
       return res.status(200).json({ events: [], note: 'Supabase env not configured' });
     }
 
+    // 1. Primary path: SECURITY DEFINER RPC (works securely with anon key & RLS enabled!)
+    const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/get_public_website_events`, {
+      method: 'POST',
+      headers: {
+        apikey: sbKey,
+        Authorization: `Bearer ${sbKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+
+    if (rpcRes.ok) {
+      const rpcEvents = await rpcRes.json().catch(() => null);
+      if (Array.isArray(rpcEvents)) {
+        return res.status(200).json({ events: rpcEvents });
+      }
+    }
+
+    // 2. Fallback path (if SUPABASE_SERVICE_ROLE_KEY is configured and RPC migration 007 wasn't run yet)
     const nowIso = new Date().toISOString();
     const selectCols = [
       'id',
@@ -26,7 +45,7 @@ export default async function handler(req, res) {
       'trainer_name',
       'starts_at',
       'ends_at',
-      'is_recurring',
+      'series_id',
       'cover_image_url',
       'landing_url',
       'pricing_mode',
@@ -47,7 +66,11 @@ export default async function handler(req, res) {
       },
     });
     const events = await sbRes.json().catch(() => []);
-    return res.status(200).json({ events: Array.isArray(events) ? events : [] });
+    return res.status(200).json({
+      events: Array.isArray(events)
+        ? events.map((e) => ({ ...e, is_recurring: Boolean(e.series_id) }))
+        : [],
+    });
   } catch (err) {
     return res.status(500).json({
       events: [],
