@@ -58,6 +58,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
     logout,
     duplicateClass,
     cancelClassByClub,
+    deleteClasses,
     completeAdminTask,
     toggleAutomation,
     updateSettings,
@@ -68,7 +69,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
 
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
-  const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past'>('upcoming');
+  const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
   const [adminClassSearch, setAdminClassSearch] = useState('');
   const [adminTypeFilter, setAdminTypeFilter] = useState<string>('all');
   const [editingClass, setEditingClass] = useState<ClassSession | null | undefined>(undefined);
@@ -308,6 +309,29 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               >
                 אירועי עבר (לשכפול)
               </button>
+              {(() => {
+                const cancelledList = state.classes.filter((c) => c.status === 'cancelled');
+                if (cancelledList.length === 0) return null;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className={`wt-pill ${adminClassesScope === 'cancelled' ? 'active' : ''}`}
+                      onClick={() => setAdminClassesScope('cancelled')}
+                    >
+                      מבוטלים ({cancelledList.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="wt-pill"
+                      style={{ color: '#b42318', borderColor: '#b42318' }}
+                      onClick={() => deleteClasses(cancelledList.map((c) => c.id))}
+                    >
+                      <Trash2 size={12} style={{ verticalAlign: 'middle' }} /> נקה את כל המבוטלים ({cancelledList.length})
+                    </button>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Category filter tabs: Regular / ShishiTrail / Weekly Route / Other / Custom */}
@@ -365,11 +389,13 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                 };
 
                 const filteredSorted = state.classes
-                  .filter((c) =>
-                    adminClassesScope === 'upcoming'
+                  .filter((c) => {
+                    if (adminClassesScope === 'cancelled') return c.status === 'cancelled';
+                    if (c.status === 'cancelled') return false;
+                    return adminClassesScope === 'upcoming'
                       ? new Date(c.endsAt).getTime() >= Date.now()
-                      : new Date(c.endsAt).getTime() < Date.now()
-                  )
+                      : new Date(c.endsAt).getTime() < Date.now();
+                  })
                   .filter((c) =>
                     adminTypeFilter === 'all' ? true : getTypeSlug(c) === adminTypeFilter
                   )
@@ -564,7 +590,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                               className="wt-btn wt-btn--danger wt-btn--sm"
                               onClick={() => setCancelConfirmSeries(entry.seriesOccurrences)}
                             >
-                              <Trash2 size={13} /> ביטול הסדרה
+                              <Trash2 size={13} /> מחיקת / ביטול הסדרה
                             </button>
                           </>
                         ) : (
@@ -599,9 +625,17 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                                 className="wt-btn wt-btn--danger wt-btn--sm"
                                 onClick={() => setCancelConfirmClass(cls)}
                               >
-                                <Trash2 size={13} /> ביטול אימון
+                                <Trash2 size={13} /> ביטול / מחיקה
                               </button>
-                            ) : null}
+                            ) : (
+                              <button
+                                type="button"
+                                className="wt-btn wt-btn--danger wt-btn--sm"
+                                onClick={() => deleteClasses([cls.id])}
+                              >
+                                <Trash2 size={13} /> מחק לצמיתות
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -1590,30 +1624,40 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         />
       ) : null}
 
-      {/* Cancel Entire Recurring Series Confirmation Modal */}
+      {/* Cancel / Permanently Delete Entire Recurring Series Confirmation Modal */}
       {cancelConfirmSeries ? (
         <div className="wt-modal-backdrop" onClick={() => setCancelConfirmSeries(null)}>
           <div className="wt-modal" onClick={(e) => e.stopPropagation()}>
             <div className="wt-title" style={{ fontSize: 20 }}>
-              ביטול כל הסדרה המחזורית
+              מחיקה או ביטול של כל הסדרה המחזורית
             </div>
             <p className="wt-meta" style={{ fontSize: 14, marginTop: 10 }}>
-              האם לבטל את כל <strong>{cancelConfirmSeries.length} המופעים הקרובים</strong> של{' '}
-              <strong>{cancelConfirmSeries[0]?.title}</strong>?
+              נבחרו <strong>{cancelConfirmSeries.length} מופעים קרובים</strong> של{' '}
+              <strong>{cancelConfirmSeries[0]?.title}</strong>.
               <br />
-              כל הנרשמים יקבלו אוטומטית החזר מלא של מכסה / ניקוב.
+              תוכלי למחוק אותם לצמיתות מהתצוגה וממסד הנתונים (מומלץ לניקוי), או לסמן כמבוטלים עם
+              זיכוי לנרשמים.
             </p>
-            <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="wt-btn wt-btn--danger"
                 onClick={() => {
-                  cancelConfirmSeries.forEach((occ) => cancelClassByClub(occ.id));
+                  deleteClasses(cancelConfirmSeries.map((occ) => occ.id));
                   setCancelConfirmSeries(null);
-                  showToast(`בוטלו כל ${cancelConfirmSeries.length} המופעים בסדרה.`);
                 }}
               >
-                אישור ביטול כל הסדרה
+                <Trash2 size={14} /> מחיקה לצמיתות מהתצוגה ({cancelConfirmSeries.length})
+              </button>
+              <button
+                type="button"
+                className="wt-btn wt-btn--outline"
+                onClick={() => {
+                  cancelConfirmSeries.forEach((occ) => cancelClassByClub(occ.id));
+                  setCancelConfirmSeries(null);
+                }}
+              >
+                ביטול בלבד (זיכוי נרשמים)
               </button>
               <button
                 type="button"
@@ -1650,16 +1694,26 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               כל הנרשמים יקבלו אוטומטית החזר מלא של מכסה / ניקוב / מתנת שישיטרייל, ותישלח להם
               הודעת ביטול.
             </p>
-            <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="wt-btn wt-btn--danger"
+                onClick={() => {
+                  deleteClasses([cancelConfirmClass.id]);
+                  setCancelConfirmClass(null);
+                }}
+              >
+                <Trash2 size={14} /> מחיקה לצמיתות
+              </button>
+              <button
+                type="button"
+                className="wt-btn wt-btn--outline"
                 onClick={() => {
                   cancelClassByClub(cancelConfirmClass.id);
                   setCancelConfirmClass(null);
                 }}
               >
-                אישור ביטול אימון
+                ביטול בלבד (זיכוי נרשמים)
               </button>
               <button
                 type="button"

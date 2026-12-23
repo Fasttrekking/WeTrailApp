@@ -111,6 +111,7 @@ interface WeTrailContextValue {
   saveClass: (cls: Omit<ClassSession, 'id'> & { id?: string }) => ClassSession;
   duplicateClass: (classId: string) => ClassSession | null;
   cancelClassByClub: (classId: string) => void;
+  deleteClasses: (classIds: string[]) => void;
   toggleAttendance: (bookingId: string, attended: boolean) => void;
   addWalkInAttendee: (params: {
     classId: string;
@@ -1082,6 +1083,28 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     showToast(`האימון בוטל. ${affected.length} נרשמים זוכו במכסה/מתנה ונשלחה להם הודעה.`);
   };
 
+  const deleteClasses = (classIds: string[]) => {
+    if (!classIds.length) return;
+    const idSet = new Set(classIds);
+    setState((prev) => ({
+      ...prev,
+      classes: prev.classes.filter((c) => !idSet.has(c.id)),
+      bookings: prev.bookings.filter((b) => !idSet.has(b.classId)),
+    }));
+    if (API_MODE === 'supabase' && supabase) {
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const uuids = classIds.filter((id) => uuidRegex.test(id));
+      if (uuids.length > 0) {
+        void supabase.from('classes').delete().in('id', uuids);
+      }
+    }
+    showToast(
+      classIds.length === 1
+        ? 'האימון נמחק לצמיתות מהתצוגה וממסד הנתונים.'
+        : `נמחקו לצמיתות ${classIds.length} אימונים מהתצוגה וממסד הנתונים.`
+    );
+  };
+
   const toggleAttendance = (bookingId: string, attended: boolean) => {
     if (!currentUser) return;
     setState((prev) => ({
@@ -1532,6 +1555,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveClass,
         duplicateClass,
         cancelClassByClub,
+        deleteClasses,
         toggleAttendance,
         addWalkInAttendee,
         updateMemberAdmin,
