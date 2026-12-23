@@ -94,6 +94,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
   const [selectedTrainerIds, setSelectedTrainerIds] = useState<string[]>(initialTrainerIds);
   const [capacity, setCapacity] = useState(String(initialClass?.capacity ?? 24));
   const [isRecurring, setIsRecurring] = useState(Boolean(initialClass?.isRecurring));
+  const [repeatWeeks, setRepeatWeeks] = useState<number>(8);
 
   // Universal 1-3 Route Groups selector (works for regular, ShishiTrail & Premium Events)
   const initialRouteCount: 1 | 2 | 3 =
@@ -271,7 +272,33 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
       showToast('נא להזין שם לאימון / אירוע');
       return;
     }
-    saveClass(buildDraftObject());
+    const baseDraft = buildDraftObject();
+    if (!initialClass && isRecurring && kind !== 'premium_event' && repeatWeeks > 1) {
+      const baseStart = new Date(startsAt);
+      const baseEnd = new Date(endsAt);
+      const batchStamp = Date.now();
+      for (let w = 0; w < repeatWeeks; w += 1) {
+        const s = new Date(baseStart.getTime());
+        const en = new Date(baseEnd.getTime());
+        s.setDate(s.getDate() + w * 7);
+        en.setDate(en.getDate() + w * 7);
+        saveClass({
+          ...baseDraft,
+          id: `cls-${batchStamp}-w${w}`,
+          startsAt: s.toISOString(),
+          endsAt: en.toISOString(),
+          isRecurring: true,
+          recurringLabel: 'אימון שבועי קבוע',
+        });
+      }
+      showToast(
+        `נוצרו ${repeatWeeks} אימונים שבועיים קבועים של "${baseDraft.title}" (מסונכרן לאפליקציה${
+          baseDraft.publishToWebsite ? ' וללוח השנה באתר' : ''
+        })!`
+      );
+    } else {
+      saveClass(baseDraft);
+    }
     onClose();
   };
 
@@ -386,6 +413,49 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, onClose }) => 
               />
             </div>
           </div>
+
+          {/* 3b. RECURRING WEEKLY SCHEDULE (Midweek & Regular Trainings -> Auto-syncs to App + Website Calendar!) */}
+          {!initialClass && kind !== 'premium_event' ? (
+            <div
+              className="wt-card"
+              style={{
+                marginTop: 12,
+                background: isRecurring ? 'var(--wt-coral-soft)' : 'var(--wt-surface-subtle)',
+                borderColor: isRecurring ? 'var(--wt-coral)' : undefined,
+              }}
+            >
+              <label className="wt-check-row" style={{ fontSize: 14, fontWeight: 700 }}>
+                <input
+                  type="checkbox"
+                  checked={isRecurring}
+                  onChange={(e) => setIsRecurring(e.target.checked)}
+                />
+                <span>🔄 אימון שבועי קבוע שחוזר כל שבוע (אימוני אמצע שבוע / שגרה)</span>
+              </label>
+              {isRecurring ? (
+                <div style={{ marginTop: 10 }}>
+                  <label className="wt-label" htmlFor="ev-repeat-weeks" style={{ marginTop: 0 }}>
+                    לכמה שבועות קדימה ליצור אוטומטית בלוח השנה?
+                  </label>
+                  <select
+                    id="ev-repeat-weeks"
+                    className="wt-input"
+                    value={repeatWeeks}
+                    onChange={(e) => setRepeatWeeks(Number(e.target.value))}
+                  >
+                    <option value={4}>4 שבועות קדימה (חודש)</option>
+                    <option value={8}>8 שבועות קדימה (חודשיים · מומלץ)</option>
+                    <option value={12}>12 שבועות קדימה (3 חודשים)</option>
+                    <option value={24}>24 שבועות קדימה (חצי שנה)</option>
+                  </select>
+                  <div className="wt-meta" style={{ marginTop: 6 }}>
+                    כל האימונים ייווצרו בלחיצה אחת ויופיעו אוטומטית גם באפליקציה וגם בלוח השנה באתר
+                    WeTrail (כשמסומן למטה "הצג גם באתר WeTrail").
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* 4. Description + Copywriter Agent trigger */}
           <div className="wt-row" style={{ marginTop: 12, marginBottom: 6 }}>

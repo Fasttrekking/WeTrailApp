@@ -979,7 +979,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const saveClass: WeTrailContextValue['saveClass'] = (input) => {
-    const id = input.id || `cls-${Date.now()}`;
+    const id = input.id || `cls-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const saved: ClassSession = { ...input, id };
     setState((prev) => {
       const exists = prev.classes.some((c) => c.id === id);
@@ -995,7 +995,7 @@ export const WeTrailProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     const channels = [
       saved.publishToApp ? 'אפליקציה' : null,
-      saved.publishToWebsite ? 'אתר WordPress' : null,
+      saved.publishToWebsite ? 'אתר WeTrail' : null,
     ].filter(Boolean);
     showToast(`האירוע "${saved.title}" נשמר ופורסם (${channels.join(' + ') || 'טיוטה'})!`);
     return saved;
