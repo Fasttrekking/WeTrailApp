@@ -126,6 +126,22 @@ export function getSafeClassForViewer(
   const shishiGifts = getMemberShishiTrailGifts(state, viewer.id);
   const trialGifts = getMemberTrialGifts(state, viewer.id);
 
+  // Check if a past event date falls within any verified subscription validity period for this member!
+  const eventStartMs = new Date(cls.startsAt).getTime();
+  const isPastEvent = new Date(cls.endsAt).getTime() < Date.now();
+  const coveredBySubscriptionPeriod = state.subscriptions.some((s) => {
+    if (s.memberId !== viewer.id || !s.paymentVerified) return false;
+    const subStart = new Date(s.startDate).getTime();
+    const subEnd = s.paidThrough
+      ? new Date(s.paidThrough).getTime()
+      : s.endsAt
+        ? new Date(s.endsAt).getTime()
+        : s.status === 'active' || s.status === 'cancellation_pending'
+          ? Date.now()
+          : subStart;
+    return eventStartMs >= subStart && eventStartMs <= subEnd + 86400000;
+  });
+
   let isEntitled = false;
   let lockReason: string | undefined;
 
@@ -133,6 +149,15 @@ export function getSafeClassForViewer(
     isEntitled = true;
   } else if (userBooking && (userBooking.status === 'booked' || userBooking.status === 'attended')) {
     isEntitled = true;
+  } else if (isPastEvent) {
+    // Past event GPX rule: ONLY downloadable by members whose verified subscription period covered that event date!
+    if (coveredBySubscriptionPeriod) {
+      isEntitled = true;
+    } else {
+      isEntitled = false;
+      lockReason =
+        'הורדת קובץ GPX מאירוע עבר זמינה רק למנויים שהמנוי שלהם היה בתוקף בתאריך האירוע — ניתן לרכוש את הקובץ באתר WeTrail.';
+    }
   } else if (cls.kind === 'premium_event' && cls.pricingMode === 'paid_for_all') {
     isEntitled = false;
     lockReason = 'מיקום האירוע, Waze וקובצי GPX נפתחים מיד לאחר תשלום ואישור UPay.';

@@ -1,7 +1,10 @@
 // Vercel Serverless Function: GET /api/public-events
 // Public CORS-enabled feed for WeTrailSite (wetrail.co.il).
-// Returns ONLY upcoming events marked publish_to_website = true (Midweek trainings, ShishiTrail & Special events)
-// STRICTLY excludes meeting_point, waze_url, and gpx_files (which remain gated inside WeTrailApp!).
+// Supports:
+//   - GET /api/public-events                 -> upcoming public events
+//   - GET /api/public-events?scope=archive   -> past public archive events
+//   - GET /api/public-events?id=<uuid>       -> single event partial preview
+// STRICTLY excludes meeting_point, waze_url, and raw GPX file URLs/contents!
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -17,8 +20,28 @@ export default async function handler(req, res) {
       return res.status(200).json({ events: [], note: 'Supabase env not configured' });
     }
 
-    // 1. Primary path: SECURITY DEFINER RPC (works securely with anon key & RLS enabled!)
-    const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/get_public_website_events`, {
+    const scope = String(req.query?.scope || 'upcoming').trim();
+    const eventId = String(req.query?.id || '').trim();
+
+    if (eventId) {
+      const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/get_public_event_by_id`, {
+        method: 'POST',
+        headers: {
+          apikey: sbKey,
+          Authorization: `Bearer ${sbKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_id: eventId }),
+      });
+      if (rpcRes.ok) {
+        const rows = await rpcRes.json().catch(() => []);
+        return res.status(200).json({ event: Array.isArray(rows) ? rows[0] || null : null });
+      }
+      return res.status(200).json({ event: null });
+    }
+
+    const rpcName = scope === 'archive' ? 'get_public_archive_events' : 'get_public_website_events';
+    const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/${rpcName}`, {
       method: 'POST',
       headers: {
         apikey: sbKey,
@@ -35,42 +58,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Fallback path (if SUPABASE_SERVICE_ROLE_KEY is configured and RPC migration 007 wasn't run yet)
-    const nowIso = new Date().toISOString();
-    const selectCols = [
-      'id',
-      'kind',
-      'title',
-      'description',
-      'trainer_name',
-      'starts_at',
-      'ends_at',
-      'series_id',
-      'cover_image_url',
-      'landing_url',
-      'pricing_mode',
-      'price_regular',
-      'price_member',
-      'grants_shishitrail_count',
-      'featured',
-    ].join(',');
-
-    const query = `${sbUrl}/rest/v1/classes?select=${selectCols}&publish_to_website=eq.true&status=eq.scheduled&ends_at=gte.${encodeURIComponent(
-      nowIso
-    )}&order=starts_at.asc`;
-
-    const sbRes = await fetch(query, {
-      headers: {
-        apikey: sbKey,
-        Authorization: `Bearer ${sbKey}`,
-      },
-    });
-    const events = await sbRes.json().catch(() => []);
-    return res.status(200).json({
-      events: Array.isArray(events)
-        ? events.map((e) => ({ ...e, is_recurring: Boolean(e.series_id) }))
-        : [],
-    });
+    return res.status(200).json({ events: [] });
   } catch (err) {
     return res.status(500).json({
       events: [],
