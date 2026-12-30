@@ -168,9 +168,10 @@ export default async function handler(req, res) {
 
     const txId =
       pick(payload, [
-        'transaction_id',
         'transactionid',
+        'transaction_id',
         'tx_id',
+        'providerconfirmationnumber',
         'confirmationcode',
         'dealid',
         'uid',
@@ -178,6 +179,9 @@ export default async function handler(req, res) {
       ]) || `upay-${Date.now()}`;
 
     const rawStatus = pick(payload, [
+      'errordescription',
+      'providererrordescription',
+      'providererrorcode',
       'status',
       'response_code',
       'returncode',
@@ -190,7 +194,7 @@ export default async function handler(req, res) {
       ['approved', 'success', 'paid', '000', '0', 'ok', 'completed', 'true'].includes(rawStatus);
 
     const amount =
-      Number(pick(payload, ['amount', 'sum', 'total', 'price', 'payment_sum']) || 0) || 0;
+      Number(pick(payload, ['amount', 'depositamount', 'sum', 'total', 'price', 'payment_sum']) || 0) || 0;
     const email = pick(payload, [
       'email',
       'customer_email',
@@ -199,9 +203,22 @@ export default async function handler(req, res) {
       'mail',
     ]).toLowerCase();
     const phone = normalizePhone(
-      pick(payload, ['phone', 'cellphone', 'customer_phone', 'customerphone', 'mobile', 'tel'])
+      pick(payload, [
+        'cellphonenotify',
+        'phone',
+        'cellphone',
+        'customer_phone',
+        'customerphone',
+        'mobile',
+        'tel',
+      ])
+    );
+    const nationalId = pick(payload, ['identitynumber', 'national_id', 'tz', 'idnumber']).replace(
+      /\D/g,
+      ''
     );
     const payerName = pick(payload, [
+      'cardownername',
       'customername',
       'customer_name',
       'fullname',
@@ -209,6 +226,7 @@ export default async function handler(req, res) {
       'name',
       'clientname',
     ]);
+    const productDescription = pick(payload, ['productdescription', 'description']);
     const productCode = pick(payload, [
       'product_code',
       'productcode',
@@ -219,10 +237,25 @@ export default async function handler(req, res) {
       'product',
       'custom1',
       'param1',
+      'productdescription',
       'description',
     ]);
-    const orderRef = pick(payload, ['order_ref', 'order_id', 'orderid', 'invoiceid', 'custom2']);
-    const last4 = pick(payload, ['last4', 'last4digits', 'card_suffix', 'cardsuffix']).slice(-4);
+    const orderRef = pick(payload, [
+      'providerconfirmationnumber',
+      'depositcashierid',
+      'order_ref',
+      'order_id',
+      'orderid',
+      'invoiceid',
+      'custom2',
+    ]);
+    const last4 = pick(payload, [
+      'fourdigits',
+      'last4',
+      'last4digits',
+      'card_suffix',
+      'cardsuffix',
+    ]).slice(-4);
     const receiptUrl = pick(payload, ['receipt_url', 'invoice_url', 'documenturl', 'receipt']) || null;
 
     const sbUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/+$/, '');
@@ -243,7 +276,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, duplicate: true, txId });
       }
 
-      // 2. Match member by email or phone
+      // 2. Match member by email (primary) -> phone (cellphonenotify) -> national_id (identitynumber)
       let memberId = null;
       if (email) {
         const mRes = await sbFetch(
@@ -258,6 +291,14 @@ export default async function handler(req, res) {
           sbUrl,
           sbKey,
           `members?phone=eq.${encodeURIComponent(phone)}&select=id,name&limit=1`
+        );
+        if (mRes.ok && mRes.data?.[0]?.id) memberId = mRes.data[0].id;
+      }
+      if (!memberId && nationalId) {
+        const mRes = await sbFetch(
+          sbUrl,
+          sbKey,
+          `members?national_id=eq.${encodeURIComponent(nationalId)}&select=id,name&limit=1`
         );
         if (mRes.ok && mRes.data?.[0]?.id) memberId = mRes.data[0].id;
       }
@@ -380,7 +421,9 @@ export default async function handler(req, res) {
       payerName,
       email,
       phone,
-      productCode,
+      productCode: productDescription
+        ? `${productCode} (${productDescription})`
+        : productCode,
       matchedSummary,
       statusLabel: isApproved ? 'אושר' : `נכשל (${rawStatus})`,
       rawPayload: payload,
