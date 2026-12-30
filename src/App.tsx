@@ -49,9 +49,23 @@ class AppErrorBoundary extends React.Component<
 }
 
 const WeTrailRouter: React.FC = () => {
-  const { state, currentUser, isLiveSyncing, toast } = useWeTrail();
+  const { state, currentUser, isLiveSyncing, toast, showToast } = useWeTrail();
   const [viewMode, setViewMode] = useState<'member' | 'admin'>('member');
   const [dismissedFirstHealth, setDismissedFirstHealth] = useState(false);
+
+  // Celebratory toast when returning from a completed UPay payment
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('payment') === 'success') {
+        showToast('🎉 התשלום התקבל בהצלחה ב-UPay! הגישה והזכאות שלך מתעדכנות אוטומטית.');
+        url.searchParams.delete('payment');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // ignore URL parsing error
+    }
+  }, [showToast]);
 
   // Automatically open Admin/Coach view when switching to Admin or Trainer
   useEffect(() => {

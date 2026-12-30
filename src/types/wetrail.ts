@@ -228,6 +228,7 @@ export interface PaymentRecord {
   classId?: string;
   amount: number;
   last4?: string;
+  payerName?: string;
   payerEmail: string;
   payerPhone?: string;
   upayProductCode: string;

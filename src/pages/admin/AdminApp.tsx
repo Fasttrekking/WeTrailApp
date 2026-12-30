@@ -857,41 +857,65 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               ))}
             </div>
 
-            <div className="wt-sec">יומן אישורי תשלום מ-UPay ({state.payments.length})</div>
-            {state.payments.map((p) => {
-              const member = p.memberId ? state.members.find((m) => m.id === p.memberId) : undefined;
-              return (
-                <div key={p.id} className="wt-card">
-                  <div className="wt-row">
-                    <div>
-                      <div className="wt-title" style={{ fontSize: 16 }}>
-                        ₪{p.amount} · {p.productLabel}
-                      </div>
-                      <div className="wt-meta">
-                        {member?.name ?? p.payerEmail} · מזהה {p.upayTxId}
-                        {p.last4 ? ` · ****${p.last4}` : ''} ·{' '}
-                        {new Date(p.receivedAt).toLocaleDateString('he-IL')}
-                      </div>
-                    </div>
-                    <span
-                      className={`wt-chip ${
-                        p.status === 'auto_verified'
-                          ? 'wt-chip--ok'
-                          : p.status === 'failed'
-                            ? 'wt-chip--danger'
-                            : 'wt-chip--warn'
-                      }`}
-                    >
-                      {p.status === 'auto_verified'
-                        ? 'אומת אוטומטית ✓'
-                        : p.status === 'failed'
-                          ? 'חיוב נכשל'
-                          : 'חריגה'}
-                    </span>
-                  </div>
+            <div className="wt-sec">
+              <span>יומן אישורי תשלום מ-UPay ({state.payments.length})</span>
+              <button
+                type="button"
+                className="wt-btn wt-btn--outline wt-btn--sm"
+                onClick={() => window.location.reload()}
+              >
+                🔄 רענון תשלומים
+              </button>
+            </div>
+            {state.payments.length === 0 ? (
+              <div className="wt-card">
+                <div className="wt-meta" style={{ marginTop: 0 }}>
+                  עדיין לא נרשמו תשלומי UPay חדשים. ברגע שמתאמן משלים תשלום בקישור עם Webhook —
+                  העסקה תופיע כאן אוטומטית.
                 </div>
-              );
-            })}
+              </div>
+            ) : (
+              state.payments.map((p) => {
+                const member = p.memberId ? state.members.find((m) => m.id === p.memberId) : undefined;
+                const displayPayer = member?.name || p.payerName || p.payerEmail || p.payerPhone || 'משלם';
+                return (
+                  <div key={p.id} className="wt-card">
+                    <div className="wt-row">
+                      <div>
+                        <div className="wt-title" style={{ fontSize: 16 }}>
+                          ₪{p.amount} · {p.productLabel}
+                        </div>
+                        <div className="wt-meta">
+                          <strong>{displayPayer}</strong>
+                          {p.payerPhone ? ` · ${p.payerPhone}` : ''}
+                          {p.payerEmail && p.payerEmail !== displayPayer ? ` · ${p.payerEmail}` : ''}
+                        </div>
+                        <div className="wt-meta">
+                          מזהה {p.upayTxId}
+                          {p.last4 ? ` · ****${p.last4}` : ''} ·{' '}
+                          {new Date(p.receivedAt).toLocaleString('he-IL')}
+                        </div>
+                      </div>
+                      <span
+                        className={`wt-chip ${
+                          p.status === 'auto_verified'
+                            ? 'wt-chip--ok'
+                            : p.status === 'failed'
+                              ? 'wt-chip--danger'
+                              : 'wt-chip--warn'
+                        }`}
+                      >
+                        {p.status === 'auto_verified'
+                          ? 'אומת אוטומטית ✓'
+                          : p.status === 'failed'
+                            ? 'חיוב נכשל'
+                            : 'ממתין לשיוך'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </>
         ) : null}
 

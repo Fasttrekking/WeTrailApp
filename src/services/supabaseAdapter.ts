@@ -371,24 +371,36 @@ export async function fetchLiveState(userId: string, fallbackEmail?: string): Pr
     checkedInBy: b.checked_in_by ?? undefined,
   }));
 
-  const payments: PaymentRecord[] = (paymentsRes.data ?? []).map((p: any) => ({
-    id: p.id,
-    upayTxId: p.upay_tx_id ?? p.id,
-    orderRef: p.order_ref ?? undefined,
-    memberId: p.member_id ?? undefined,
-    subscriptionId: p.subscription_id ?? undefined,
-    classId: p.class_id ?? undefined,
-    amount: Number(p.amount),
-    last4: p.last4 ?? undefined,
-    payerEmail: p.payer_email ?? '',
-    payerPhone: p.payer_phone ?? undefined,
-    upayProductCode: p.upay_product_code ?? '',
-    productLabel: p.upay_product_code ?? 'תשלום UPay',
-    receiptUrl: p.receipt_url ?? undefined,
-    status: p.status,
-    receivedAt: p.received_at,
-    matchedAt: p.matched_at ?? undefined,
-  }));
+  const payments: PaymentRecord[] = (paymentsRes.data ?? []).map((p: any) => {
+    const raw = p.raw_payload && typeof p.raw_payload === 'object' ? p.raw_payload : {};
+    const payerName =
+      raw.cardownername || raw.customername || raw.customer_name || raw.fullname || undefined;
+    const prodDesc = raw.productdescription || raw.description || '';
+    const code = p.upay_product_code ?? '';
+    return {
+      id: p.id,
+      upayTxId: p.upay_tx_id ?? p.id,
+      orderRef: p.order_ref ?? undefined,
+      memberId: p.member_id ?? undefined,
+      subscriptionId: p.subscription_id ?? undefined,
+      classId: p.class_id ?? undefined,
+      amount: Number(p.amount),
+      last4: p.last4 ?? undefined,
+      payerName: payerName ? String(payerName).trim() : undefined,
+      payerEmail: p.payer_email ?? '',
+      payerPhone: p.payer_phone ?? undefined,
+      upayProductCode: code,
+      productLabel: prodDesc
+        ? code && code !== prodDesc
+          ? `${prodDesc} (${code})`
+          : String(prodDesc)
+        : code || 'תשלום UPay',
+      receiptUrl: p.receipt_url ?? undefined,
+      status: p.status,
+      receivedAt: p.received_at,
+      matchedAt: p.matched_at ?? undefined,
+    };
+  });
 
   const adminTasks: AdminTask[] = (tasksRes.data ?? []).map((t: any) => ({
     id: t.id,

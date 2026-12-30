@@ -82,7 +82,11 @@ export function hasAnyVerifiedClubAccess(state: WeTrailState, member: Member): b
   if (member.role === 'admin' || member.role === 'trainer') return true;
   const { subscription, plan } = getMemberActiveSubscription(state, member.id);
   if (subscription && plan) {
-    if (plan.type !== 'punch_card' || (subscription.punchesRemaining ?? 0) > 0) return true;
+    if (
+      (plan.type !== 'punch_card' && plan.type !== 'single') ||
+      (subscription.punchesRemaining ?? 0) > 0
+    )
+      return true;
   }
   if (getMemberShishiTrailGifts(state, member.id).length > 0) return true;
   if (getMemberTrialGifts(state, member.id).length > 0) return true;
@@ -121,7 +125,8 @@ export function getSafeClassForViewer(
   const hasActiveSub = Boolean(
     subscription &&
       plan &&
-      (plan.type !== 'punch_card' || (subscription.punchesRemaining ?? 0) > 0)
+      ((plan.type !== 'punch_card' && plan.type !== 'single') ||
+        (subscription.punchesRemaining ?? 0) > 0)
   );
   const shishiGifts = getMemberShishiTrailGifts(state, viewer.id);
   const trialGifts = getMemberTrialGifts(state, viewer.id);

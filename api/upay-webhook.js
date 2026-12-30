@@ -344,7 +344,12 @@ export default async function handler(req, res) {
             next_charge_date: matchedPlan.type.startsWith('monthly')
               ? nextMonth.toISOString().slice(0, 10)
               : null,
-            punches_remaining: matchedPlan.type === 'punch_card' ? matchedPlan.punch_count : null,
+            punches_remaining:
+              matchedPlan.type === 'punch_card'
+                ? matchedPlan.punch_count
+                : matchedPlan.type === 'single'
+                  ? matchedPlan.punch_count || 1
+                  : null,
           }),
         });
         if (subRes.ok && subRes.data?.[0]?.id) {
@@ -392,7 +397,7 @@ export default async function handler(req, res) {
       }
 
       // 4. Always record payment in `payments` table!
-      await sbFetch(sbUrl, sbKey, 'payments', {
+      const payRes = await sbFetch(sbUrl, sbKey, 'payments', {
         method: 'POST',
         body: JSON.stringify({
           upay_tx_id: txId,
@@ -411,6 +416,11 @@ export default async function handler(req, res) {
           matched_at: paymentStatus === 'auto_verified' ? new Date().toISOString() : null,
         }),
       });
+      if (!payRes.ok) {
+        matchedSummary = `שגיאת שמירה ל-Supabase (${payRes.status}): ${JSON.stringify(payRes.data)}`;
+      }
+      var dbSaved = payRes.ok;
+      var dbError = payRes.ok ? null : payRes.data;
     }
 
     // 5. Instant Push Email alert to Etty
@@ -434,6 +444,8 @@ export default async function handler(req, res) {
       txId,
       status: paymentStatus,
       matchedSummary,
+      dbSaved: Boolean(sbUrl && sbKey && dbSaved),
+      ...(dbError ? { dbError } : {}),
       emailAlertSent: emailRes.ok,
     });
   } catch (err) {
