@@ -69,6 +69,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
 
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
+  const [attendanceInitialClassId, setAttendanceInitialClassId] = useState<string | undefined>(undefined);
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
   const [adminClassSearch, setAdminClassSearch] = useState('');
   const [adminTypeFilter, setAdminTypeFilter] = useState<string>('all');
@@ -740,7 +741,10 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                       <button
                         type="button"
                         className="wt-btn wt-btn--sm"
-                        onClick={() => setActiveTab('attendance')}
+                        onClick={() => {
+                          setAttendanceInitialClassId(cls.id);
+                          setActiveTab('attendance');
+                        }}
                       >
                         <ClipboardCheck size={14} /> פתח רשימת נוכחות
                       </button>
@@ -775,7 +779,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
         ) : null}
 
         {/* TAB 2: ATTENDANCE (Coach & Admin) */}
-        {activeTab === 'attendance' ? <AttendanceTab /> : null}
+        {activeTab === 'attendance' ? (
+          <AttendanceTab initialClassId={attendanceInitialClassId} />
+        ) : null}
 
         {/* TAB 3: AUTOMATIC UPAY PAYMENTS & PRODUCT MAPPING */}
         {isAdmin && activeTab === 'payments' ? (
