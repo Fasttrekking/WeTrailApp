@@ -681,46 +681,47 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
                   </label>
                 ) : null}
 
-                {(!isSeriesEdit || applySeriesCadence) ? (
-                  <div className="wt-form-grid">
+                <div className="wt-grid-2">
+                  <div>
+                    <label className="wt-label" htmlFor="ev-repeat-every" style={{ marginTop: 0 }}>
+                      מחזוריות / תדירות חזרה
+                    </label>
+                    <select
+                      id="ev-repeat-every"
+                      className="wt-input"
+                      value={repeatEveryWeeks}
+                      onChange={(e) => {
+                        setRepeatEveryWeeks(Number(e.target.value));
+                        if (isSeriesEdit) setApplySeriesCadence(true);
+                      }}
+                    >
+                      <option value={1}>כל שבוע (פעם בשבוע)</option>
+                      <option value={2}>כל שבועיים (דו-שבועי)</option>
+                      <option value={3}>כל 3 שבועות</option>
+                      <option value={4}>כל 4 שבועות (פעם בחודש)</option>
+                    </select>
+                  </div>
+                  {!isSeriesEdit ? (
                     <div>
-                      <label className="wt-label" htmlFor="ev-repeat-every" style={{ marginTop: 0 }}>
-                        מחזוריות / תדירות חזרה
+                      <label className="wt-label" htmlFor="ev-repeat-weeks" style={{ marginTop: 0 }}>
+                        כמה מופעים ליצור קדימה?
                       </label>
                       <select
-                        id="ev-repeat-every"
+                        id="ev-repeat-weeks"
                         className="wt-input"
-                        value={repeatEveryWeeks}
-                        onChange={(e) => setRepeatEveryWeeks(Number(e.target.value))}
+                        value={repeatWeeks}
+                        onChange={(e) => setRepeatWeeks(Number(e.target.value))}
                       >
-                        <option value={1}>כל שבוע (פעם בשבוע)</option>
-                        <option value={2}>כל שבועיים (דו-שבועי)</option>
-                        <option value={3}>כל 3 שבועות</option>
-                        <option value={4}>כל 4 שבועות (פעם בחודש)</option>
+                        <option value={4}>4 מופעים</option>
+                        <option value={6}>6 מופעים</option>
+                        <option value={8}>8 מופעים (מומלץ)</option>
+                        <option value={12}>12 מופעים</option>
+                        <option value={16}>16 מופעים</option>
+                        <option value={24}>24 מופעים</option>
                       </select>
                     </div>
-                    {!isSeriesEdit ? (
-                      <div>
-                        <label className="wt-label" htmlFor="ev-repeat-weeks" style={{ marginTop: 0 }}>
-                          כמה מופעים ליצור קדימה?
-                        </label>
-                        <select
-                          id="ev-repeat-weeks"
-                          className="wt-input"
-                          value={repeatWeeks}
-                          onChange={(e) => setRepeatWeeks(Number(e.target.value))}
-                        >
-                          <option value={4}>4 מופעים</option>
-                          <option value={6}>6 מופעים</option>
-                          <option value={8}>8 מופעים (מומלץ)</option>
-                          <option value={12}>12 מופעים</option>
-                          <option value={16}>16 מופעים</option>
-                          <option value={24}>24 מופעים</option>
-                        </select>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
 
                 {/* Live Preview of Generated Dates */}
                 {startsAt && (!isSeriesEdit || applySeriesCadence) ? (
