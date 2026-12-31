@@ -301,7 +301,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                 className={`wt-pill ${adminClassesScope === 'upcoming' ? 'active' : ''}`}
                 onClick={() => setAdminClassesScope('upcoming')}
               >
-                עתידיים בלבד
+                היום ועתידיים
               </button>
               <button
                 type="button"
@@ -389,13 +389,22 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                   return allTypes.find((t) => t.slug === slug)?.label || getClassKindLabel(c.kind);
                 };
 
+                const nowDate = new Date();
+                const startOfTodayMs = new Date(
+                  nowDate.getFullYear(),
+                  nowDate.getMonth(),
+                  nowDate.getDate()
+                ).getTime();
+                const endOfTodayMs = startOfTodayMs + 24 * 60 * 60 * 1000;
+
                 const filteredSorted = state.classes
                   .filter((c) => {
                     if (adminClassesScope === 'cancelled') return c.status === 'cancelled';
                     if (c.status === 'cancelled') return false;
+                    // Keep ALL of today's events visible in "היום ועתידיים" for the full day!
                     return adminClassesScope === 'upcoming'
-                      ? new Date(c.endsAt).getTime() >= Date.now()
-                      : new Date(c.endsAt).getTime() < Date.now();
+                      ? new Date(c.endsAt).getTime() >= startOfTodayMs
+                      : new Date(c.endsAt).getTime() < startOfTodayMs;
                   })
                   .filter((c) =>
                     adminTypeFilter === 'all' ? true : getTypeSlug(c) === adminTypeFilter
@@ -486,6 +495,8 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                     (b) => b.classId === cls.id && (b.status === 'booked' || b.status === 'attended')
                   ).length;
                   const isExpanded = Boolean(expandedSeriesKeys[entry.key]);
+                  const startMs = new Date(cls.startsAt).getTime();
+                  const isTodayEvent = startMs >= startOfTodayMs && startMs < endOfTodayMs;
                   const dayLabel = hebDays[new Date(cls.startsAt).getDay()];
 
                   return (
@@ -495,7 +506,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                       style={
                         entry.isMasterRecurring
                           ? { borderColor: 'var(--wt-coral)', borderWidth: 1.5 }
-                          : undefined
+                          : isTodayEvent
+                            ? { borderColor: '#100836', borderWidth: 1.5 }
+                            : undefined
                       }
                     >
                       {cls.coverImageUrl ? (
@@ -517,8 +530,30 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                           ? `כל יום ${dayLabel} · מופע קרוב: ${formatDateFull(cls.startsAt)} · ${cls.trainerName} · רשומים לקרוב ${booked}/${cls.capacity}`
                           : `${formatDateFull(cls.startsAt)} · ${cls.trainerName} · רשומים ${booked}/${cls.capacity}`}
                       </div>
+                      {cls.meetingPoint ? (
+                        <div className="wt-meta" style={{ marginTop: 4 }}>
+                          <MapPin size={12} style={{ verticalAlign: 'middle' }} /> {cls.meetingPoint}
+                        </div>
+                      ) : null}
+                      {cls.description ? (
+                        <div
+                          className="wt-meta"
+                          style={{
+                            marginTop: 6,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {cls.description}
+                        </div>
+                      ) : null}
 
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                        {isTodayEvent ? (
+                          <span className="wt-chip wt-chip--coral">📅 היום</span>
+                        ) : null}
                         {entry.isMasterRecurring ? (
                           <span className="wt-chip wt-chip--coral">
                             🔄 אימון מחזורי קבוע · {entry.seriesOccurrences.length} מופעים קרובים
