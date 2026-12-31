@@ -162,7 +162,9 @@ export default async function handler(req, res) {
         ok: true,
         service: 'WeTrail UPay Webhook',
         ready: true,
-        hasServiceRoleKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+        version: '2026-12-31-v2',
+        hasSupabaseUrl: Boolean(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL),
+        hasServiceRoleKey: Boolean((process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
       });
     }
 
