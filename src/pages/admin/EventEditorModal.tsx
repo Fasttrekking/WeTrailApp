@@ -113,14 +113,27 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
   const [selectedTrainerIds, setSelectedTrainerIds] = useState<string[]>(initialTrainerIds);
   const [capacity, setCapacity] = useState(String(initialClass?.capacity ?? 24));
   const [isRecurring, setIsRecurring] = useState(Boolean(initialClass?.isRecurring));
-  const [repeatEveryWeeks, setRepeatEveryWeeks] = useState<number>(1);
+  const [repeatEveryWeeks, setRepeatEveryWeeks] = useState<number>(() => {
+    if (isSeriesEdit && seriesOccurrences && seriesOccurrences.length >= 2) {
+      const diffDays = Math.round(
+        (new Date(seriesOccurrences[1].startsAt).getTime() -
+          new Date(seriesOccurrences[0].startsAt).getTime()) /
+          (24 * 60 * 60 * 1000)
+      );
+      if (diffDays >= 25) return 4;
+      if (diffDays >= 18) return 3;
+      if (diffDays >= 11) return 2;
+    }
+    return 1;
+  });
+  const [applySeriesCadence, setApplySeriesCadence] = useState<boolean>(false);
   const [repeatWeeks, setRepeatWeeks] = useState<number>(8);
   const [useRotatingLocations, setUseRotatingLocations] = useState<boolean>(false);
   const [rotatingLocationsCount, setRotatingLocationsCount] = useState<2 | 3 | 4>(2);
   const [rotatingLocations, setRotatingLocations] = useState<
     Array<{ meetingPoint: string; wazeUrl: string }>
   >([
-    { meetingPoint: '', wazeUrl: '' },
+    { meetingPoint: initialClass?.meetingPoint ?? '', wazeUrl: initialClass?.wazeUrl ?? '' },
     { meetingPoint: '', wazeUrl: '' },
     { meetingPoint: '', wazeUrl: '' },
     { meetingPoint: '', wazeUrl: '' },
@@ -346,26 +359,58 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
     }
     const baseDraft = buildDraftObject();
 
-    // Case 1: Bulk-editing an entire recurring regular training series (1 edit updates ALL upcoming occurrences!)
+    // Case 1: Bulk-editing an entire recurring training series (1 edit updates ALL upcoming occurrences!)
     if (isSeriesEdit && seriesOccurrences && seriesOccurrences.length > 1) {
       const editedStart = new Date(startsAt);
       const editedEnd = new Date(endsAt);
       const durationMs = Math.max(15 * 60000, editedEnd.getTime() - editedStart.getTime());
       const seriesKey =
         initialClass?.seriesId || `ser-${Date.now()}`;
+      const stepDays = Math.max(1, repeatEveryWeeks) * 7;
+      const cadenceLabel =
+        repeatEveryWeeks === 1
+          ? 'כל שבוע'
+          : repeatEveryWeeks === 2
+            ? 'כל שבועיים'
+            : `כל ${repeatEveryWeeks} שבועות`;
+      const activeRotLocs = useRotatingLocations
+        ? rotatingLocations.slice(0, rotatingLocationsCount)
+        : [];
 
-      seriesOccurrences.forEach((occ) => {
-        const occStart = new Date(occ.startsAt);
+      seriesOccurrences.forEach((occ, idx) => {
+        const occStart = applySeriesCadence
+          ? new Date(editedStart.getTime() + idx * stepDays * 24 * 60 * 60 * 1000)
+          : new Date(occ.startsAt);
         occStart.setHours(editedStart.getHours(), editedStart.getMinutes(), 0, 0);
         const occEnd = new Date(occStart.getTime() + durationMs);
+
+        const rotLoc =
+          activeRotLocs.length > 0 ? activeRotLocs[idx % activeRotLocs.length] : undefined;
+        const occMeetingPoint =
+          rotLoc && rotLoc.meetingPoint.trim()
+            ? rotLoc.meetingPoint.trim()
+            : preservePerDateLocations
+              ? occ.meetingPoint
+              : baseDraft.meetingPoint;
+        const occWazeUrl =
+          rotLoc && rotLoc.wazeUrl.trim()
+            ? normalizeExternalUrl(rotLoc.wazeUrl) || rotLoc.wazeUrl.trim()
+            : rotLoc && rotLoc.meetingPoint.trim()
+              ? ''
+              : preservePerDateLocations
+                ? occ.wazeUrl
+                : baseDraft.wazeUrl;
+
         saveClass({
           ...baseDraft,
           id: occ.id,
           seriesId: seriesKey,
           isRecurring: true,
-          recurringLabel: occ.recurringLabel || 'אימון מחזורי קבוע',
-          meetingPoint: preservePerDateLocations ? occ.meetingPoint : baseDraft.meetingPoint,
-          wazeUrl: preservePerDateLocations ? occ.wazeUrl : baseDraft.wazeUrl,
+          recurringLabel: applySeriesCadence
+            ? `אימון מחזורי (${cadenceLabel})`
+            : occ.recurringLabel || 'אימון מחזורי קבוע',
+          meetingPoint: occMeetingPoint,
+          wazeUrl: occWazeUrl,
           startsAt: occStart.toISOString(),
           endsAt: occEnd.toISOString(),
         });
@@ -377,12 +422,12 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
       return;
     }
 
-    // Case 2: Creating a brand-new recurring training series (flexible cadence: every 1/2/3/4 weeks + optional rotating locations!)
-    if (!initialClass && isRecurring && repeatWeeks > 1) {
+    // Case 2: Creating (or converting an existing single training into) a recurring training series!
+    if (!isSeriesEdit && isRecurring && repeatWeeks > 1) {
       const baseStart = new Date(startsAt);
       const baseEnd = new Date(endsAt);
       const batchStamp = Date.now();
-      const seriesKey = `ser-${batchStamp}`;
+      const seriesKey = initialClass?.seriesId || `ser-${batchStamp}`;
       const stepDays = Math.max(1, repeatEveryWeeks) * 7;
       const cadenceLabel =
         repeatEveryWeeks === 1
@@ -413,7 +458,7 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
 
         saveClass({
           ...baseDraft,
-          id: `cls-${batchStamp}-w${i}`,
+          id: i === 0 && initialClass?.id ? initialClass.id : `cls-${batchStamp}-w${i}`,
           seriesId: seriesKey,
           startsAt: s.toISOString(),
           endsAt: en.toISOString(),
@@ -582,44 +627,61 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
             </div>
           </div>
 
-          {/* 3b. RECURRING SCHEDULE WITH FLEXIBLE CADENCE & ROTATING LOCATIONS */}
-          {isSeriesEdit && hasDistinctSeriesLocations ? (
-            <div
-              className="wt-card"
-              style={{ marginTop: 12, background: 'var(--wt-surface-subtle)' }}
-            >
-              <label className="wt-check-row" style={{ fontSize: 13.5, fontWeight: 700 }}>
-                <input
-                  type="checkbox"
-                  checked={preservePerDateLocations}
-                  onChange={(e) => setPreservePerDateLocations(e.target.checked)}
-                />
-                <span>
-                  📍 שמור על המיקומים המתחלפים של כל תאריך בסדרה (אל תדרוס אותם במיקום אחד)
-                </span>
-              </label>
-            </div>
-          ) : null}
-
-          {!initialClass ? (
-            <div
-              className="wt-card"
-              style={{
-                marginTop: 12,
-                background: isRecurring ? 'var(--wt-coral-soft)' : 'var(--wt-surface-subtle)',
-                borderColor: isRecurring ? 'var(--wt-coral)' : undefined,
-              }}
-            >
+          {/* 3b. RECURRING SCHEDULE WITH FLEXIBLE CADENCE & ROTATING LOCATIONS (Works on New, Single Edit, AND Series Edit!) */}
+          <div
+            className="wt-card"
+            style={{
+              marginTop: 12,
+              background: isRecurring || isSeriesEdit ? 'var(--wt-coral-soft)' : 'var(--wt-surface-subtle)',
+              borderColor: isRecurring || isSeriesEdit ? 'var(--wt-coral)' : undefined,
+            }}
+          >
+            {isSeriesEdit ? (
+              <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>
+                🔄 מחזוריות ומיקומים מתחלפים לסדרה ({seriesOccurrences?.length} מופעים)
+              </div>
+            ) : (
               <label className="wt-check-row" style={{ fontSize: 14, fontWeight: 700 }}>
                 <input
                   type="checkbox"
                   checked={isRecurring}
                   onChange={(e) => setIsRecurring(e.target.checked)}
                 />
-                <span>🔄 אימון מחזורי קבוע (בחירת תדירות ומיקומים מתחלפים)</span>
+                <span>
+                  {initialClass
+                    ? '🔄 הפוך לאימון מחזורי קבוע (בחירת תדירות ומיקומים מתחלפים)'
+                    : '🔄 אימון מחזורי קבוע (בחירת תדירות ומיקומים מתחלפים)'}
+                </span>
               </label>
-              {isRecurring ? (
-                <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+            )}
+
+            {isSeriesEdit && hasDistinctSeriesLocations ? (
+              <label className="wt-check-row" style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={preservePerDateLocations}
+                  onChange={(e) => setPreservePerDateLocations(e.target.checked)}
+                />
+                <span>
+                  📍 שמור על המיקומים המתחלפים הקיימים של כל תאריך בסדרה
+                </span>
+              </label>
+            ) : null}
+
+            {isRecurring || isSeriesEdit ? (
+              <div style={{ marginTop: isSeriesEdit ? 4 : 10, display: 'grid', gap: 10 }}>
+                {isSeriesEdit ? (
+                  <label className="wt-check-row" style={{ fontSize: 13.5, fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={applySeriesCadence}
+                      onChange={(e) => setApplySeriesCadence(e.target.checked)}
+                    />
+                    <span>עדכן את תאריכי הסדרה לפי מחזוריות חדשה</span>
+                  </label>
+                ) : null}
+
+                {(!isSeriesEdit || applySeriesCadence) ? (
                   <div className="wt-form-grid">
                     <div>
                       <label className="wt-label" htmlFor="ev-repeat-every" style={{ marginTop: 0 }}>
@@ -637,150 +699,154 @@ export const EventEditorModal: React.FC<Props> = ({ initialClass, seriesOccurren
                         <option value={4}>כל 4 שבועות (פעם בחודש)</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="wt-label" htmlFor="ev-repeat-weeks" style={{ marginTop: 0 }}>
-                        כמה מופעים ליצור קדימה?
-                      </label>
-                      <select
-                        id="ev-repeat-weeks"
-                        className="wt-input"
-                        value={repeatWeeks}
-                        onChange={(e) => setRepeatWeeks(Number(e.target.value))}
-                      >
-                        <option value={4}>4 מופעים</option>
-                        <option value={6}>6 מופעים</option>
-                        <option value={8}>8 מופעים (מומלץ)</option>
-                        <option value={12}>12 מופעים</option>
-                        <option value={16}>16 מופעים</option>
-                        <option value={24}>24 מופעים</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Live Preview of Generated Dates */}
-                  {startsAt ? (
-                    <div
-                      style={{
-                        padding: '7px 10px',
-                        borderRadius: 8,
-                        background: 'var(--wt-card-bg, #ffffff)',
-                        fontSize: 12.5,
-                        color: 'var(--wt-text)',
-                      }}
-                    >
-                      <strong>תאריכים ראשונים שייווצרו:</strong>{' '}
-                      {Array.from({ length: Math.min(4, repeatWeeks) }, (_, idx) => {
-                        const d = new Date(startsAt);
-                        d.setDate(d.getDate() + idx * repeatEveryWeeks * 7);
-                        return d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' });
-                      }).join(' · ')}
-                      {repeatWeeks > 4 ? ` ... (סה״כ ${repeatWeeks} מופעים)` : ''}
-                    </div>
-                  ) : null}
-
-                  {/* Optional Rotating Locations right inside the recurring series */}
-                  <div
-                    style={{
-                      padding: 10,
-                      borderRadius: 10,
-                      background: 'var(--wt-card-bg, #ffffff)',
-                      border: '1px solid var(--wt-border)',
-                    }}
-                  >
-                    <label className="wt-check-row" style={{ fontSize: 13.5, fontWeight: 700 }}>
-                      <input
-                        type="checkbox"
-                        checked={useRotatingLocations}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setUseRotatingLocations(checked);
-                          if (checked && meetingPoint.trim() && !rotatingLocations[0].meetingPoint) {
-                            setRotatingLocations((prev) =>
-                              prev.map((item, idx) =>
-                                idx === 0
-                                  ? { meetingPoint: meetingPoint.trim(), wazeUrl: wazeUrl.trim() }
-                                  : item
-                              )
-                            );
-                          }
-                        }}
-                      />
-                      <span>📍 המיקום מתחלף בסבב? (הגדרת 2–4 מיקומים מתחלפים אוטומטית)</span>
-                    </label>
-
-                    {useRotatingLocations ? (
-                      <div style={{ marginTop: 10 }}>
-                        <label className="wt-label" style={{ marginTop: 0 }}>
-                          כמה מיקומים מתחלפים בסבב?
+                    {!isSeriesEdit ? (
+                      <div>
+                        <label className="wt-label" htmlFor="ev-repeat-weeks" style={{ marginTop: 0 }}>
+                          כמה מופעים ליצור קדימה?
                         </label>
-                        <div className="wt-seg" style={{ marginBottom: 10 }}>
-                          {([2, 3, 4] as const).map((cnt) => (
-                            <button
-                              key={cnt}
-                              type="button"
-                              className={rotatingLocationsCount === cnt ? 'active' : ''}
-                              onClick={() => setRotatingLocationsCount(cnt)}
-                            >
-                              {cnt} מיקומים
-                            </button>
-                          ))}
-                        </div>
-
-                        <div style={{ display: 'grid', gap: 8 }}>
-                          {rotatingLocations.slice(0, rotatingLocationsCount).map((loc, idx) => (
-                            <div
-                              key={idx}
-                              style={{
-                                padding: 8,
-                                borderRadius: 8,
-                                background: 'var(--wt-surface-subtle)',
-                                display: 'grid',
-                                gap: 6,
-                              }}
-                            >
-                              <div style={{ fontSize: 12, fontWeight: 800, color: '#E4705A' }}>
-                                סבב #{idx + 1} (מופע {idx + 1}, {idx + 1 + rotatingLocationsCount}, ...)
-                              </div>
-                              <input
-                                className="wt-input"
-                                placeholder={`נקודת מפגש ${idx + 1} (למשל: חניון רקית / יער בן שמן)`}
-                                value={loc.meetingPoint}
-                                onChange={(e) =>
-                                  setRotatingLocations((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, meetingPoint: e.target.value } : item
-                                    )
-                                  )
-                                }
-                              />
-                              <input
-                                className="wt-input"
-                                dir="ltr"
-                                placeholder="קישור Waze למיקום זה (אופציונלי)"
-                                value={loc.wazeUrl}
-                                onChange={(e) =>
-                                  setRotatingLocations((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, wazeUrl: e.target.value } : item
-                                    )
-                                  )
-                                }
-                              />
-                            </div>
-                          ))}
-                        </div>
+                        <select
+                          id="ev-repeat-weeks"
+                          className="wt-input"
+                          value={repeatWeeks}
+                          onChange={(e) => setRepeatWeeks(Number(e.target.value))}
+                        >
+                          <option value={4}>4 מופעים</option>
+                          <option value={6}>6 מופעים</option>
+                          <option value={8}>8 מופעים (מומלץ)</option>
+                          <option value={12}>12 מופעים</option>
+                          <option value={16}>16 מופעים</option>
+                          <option value={24}>24 מופעים</option>
+                        </select>
                       </div>
                     ) : null}
                   </div>
+                ) : null}
 
-                  <div className="wt-meta" style={{ marginTop: 0 }}>
-                    כל האימונים ייווצרו בלחיצה אחת ויופיעו אוטומטית גם באפליקציה וגם בלוח השנה באתר
-                    WeTrail (כשמסומן למטה "הצג גם באתר WeTrail").
+                {/* Live Preview of Generated Dates */}
+                {startsAt && (!isSeriesEdit || applySeriesCadence) ? (
+                  <div
+                    style={{
+                      padding: '7px 10px',
+                      borderRadius: 8,
+                      background: 'var(--wt-card-bg, #ffffff)',
+                      fontSize: 12.5,
+                      color: 'var(--wt-text)',
+                    }}
+                  >
+                    <strong>תאריכים ראשונים לפי המחזוריות:</strong>{' '}
+                    {Array.from(
+                      { length: Math.min(4, isSeriesEdit ? seriesOccurrences?.length || 4 : repeatWeeks) },
+                      (_, idx) => {
+                        const d = new Date(startsAt);
+                        d.setDate(d.getDate() + idx * repeatEveryWeeks * 7);
+                        return d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' });
+                      }
+                    ).join(' · ')}
                   </div>
+                ) : null}
+
+                {/* Optional Rotating Locations right inside the recurring series */}
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    background: 'var(--wt-card-bg, #ffffff)',
+                    border: '1px solid var(--wt-border)',
+                  }}
+                >
+                  <label className="wt-check-row" style={{ fontSize: 13.5, fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={useRotatingLocations}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setUseRotatingLocations(checked);
+                        if (checked && meetingPoint.trim() && !rotatingLocations[0].meetingPoint) {
+                          setRotatingLocations((prev) =>
+                            prev.map((item, idx) =>
+                              idx === 0
+                                ? { meetingPoint: meetingPoint.trim(), wazeUrl: wazeUrl.trim() }
+                                : item
+                            )
+                          );
+                        }
+                      }}
+                    />
+                    <span>📍 המיקום מתחלף בסבב? (הגדרת 2–4 מיקומים מתחלפים אוטומטית)</span>
+                  </label>
+
+                  {useRotatingLocations ? (
+                    <div style={{ marginTop: 10 }}>
+                      <label className="wt-label" style={{ marginTop: 0 }}>
+                        כמה מיקומים מתחלפים בסבב?
+                      </label>
+                      <div className="wt-seg" style={{ marginBottom: 10 }}>
+                        {([2, 3, 4] as const).map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            className={rotatingLocationsCount === cnt ? 'active' : ''}
+                            onClick={() => setRotatingLocationsCount(cnt)}
+                          >
+                            {cnt} מיקומים
+                          </button>
+                        ))}
+                      </div>
+
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {rotatingLocations.slice(0, rotatingLocationsCount).map((loc, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              padding: 8,
+                              borderRadius: 8,
+                              background: 'var(--wt-surface-subtle)',
+                              display: 'grid',
+                              gap: 6,
+                            }}
+                          >
+                            <div style={{ fontSize: 12, fontWeight: 800, color: '#E4705A' }}>
+                              סבב #{idx + 1} (מופע {idx + 1}, {idx + 1 + rotatingLocationsCount}, ...)
+                            </div>
+                            <input
+                              className="wt-input"
+                              placeholder={`נקודת מפגש ${idx + 1} (למשל: חניון רקית / יער בן שמן)`}
+                              value={loc.meetingPoint}
+                              onChange={(e) =>
+                                setRotatingLocations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, meetingPoint: e.target.value } : item
+                                  )
+                                )
+                              }
+                            />
+                            <input
+                              className="wt-input"
+                              dir="ltr"
+                              placeholder="קישור Waze למיקום זה (אופציונלי)"
+                              value={loc.wazeUrl}
+                              onChange={(e) =>
+                                setRotatingLocations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, wazeUrl: e.target.value } : item
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          ) : null}
+
+                <div className="wt-meta" style={{ marginTop: 0 }}>
+                  כל המופעים ייווצרו/יתעדכנו בלחיצה אחת ויופיעו אוטומטית גם באפליקציה וגם באתר
+                  WeTrail (כשמסומן למטה "הצג גם באתר WeTrail").
+                </div>
+              </div>
+            ) : null}
+          </div>
 
           {/* 4. Description + Copywriter Agent trigger */}
           <div className="wt-row" style={{ marginTop: 12, marginBottom: 6 }}>
