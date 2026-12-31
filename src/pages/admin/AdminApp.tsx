@@ -707,6 +707,7 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
                             >
                               <span>
                                 <strong>{formatDateFull(occ.startsAt)}</strong> · {formatTime(occ.startsAt)}
+                                {occ.meetingPoint ? ` · 📍 ${occ.meetingPoint}` : ''}
                               </span>
                               <div style={{ display: 'flex', gap: 6 }}>
                                 <button
