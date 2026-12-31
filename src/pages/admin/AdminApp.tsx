@@ -70,6 +70,9 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'classes' : 'attendance');
   const [attendanceInitialClassId, setAttendanceInitialClassId] = useState<string | undefined>(undefined);
+  const [paymentsSubTab, setPaymentsSubTab] = useState<'log' | 'products'>('log');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'auto_verified' | 'unmatched' | 'failed'>('all');
+  const [paymentSearch, setPaymentSearch] = useState('');
   const [adminClassesScope, setAdminClassesScope] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
   const [adminClassSearch, setAdminClassSearch] = useState('');
   const [adminTypeFilter, setAdminTypeFilter] = useState<string>('all');
@@ -815,7 +818,17 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
 
         {/* TAB 2: ATTENDANCE (Coach & Admin) */}
         {activeTab === 'attendance' ? (
-          <AttendanceTab initialClassId={attendanceInitialClassId} />
+          <AttendanceTab
+            initialClassId={attendanceInitialClassId}
+            onEditClass={
+              isAdmin
+                ? (cls) => {
+                    setEditingSeries(undefined);
+                    setEditingClass(cls);
+                  }
+                : undefined
+            }
+          />
         ) : null}
 
         {/* TAB 3: AUTOMATIC UPAY PAYMENTS & PRODUCT MAPPING */}
@@ -836,126 +849,242 @@ export const AdminApp: React.FC<Props> = ({ onSwitchToMember }) => {
               </div>
             </div>
 
-            <div className="wt-sec">
-              <span>ניהול סוגי מנויים, כרטיסיות ומוצרים (UPay)</span>
+            {/* Internal Sub-Tabs: Payments Log (Frequent, Default) vs Products/Plans (One-Time Setup) */}
+            <div className="wt-seg" style={{ marginTop: 12, marginBottom: 12 }}>
               <button
                 type="button"
-                className="wt-btn wt-btn--sm"
-                onClick={() => setEditingPlan(null)}
+                className={paymentsSubTab === 'log' ? 'active' : ''}
+                onClick={() => setPaymentsSubTab('log')}
               >
-                <Plus size={15} /> מנוי / מוצר חדש
+                💳 יומן אישורי תשלום ({state.payments.length})
               </button>
-            </div>
-            <div className="wt-admin-cols">
-              {state.plans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className="wt-card"
-                  style={!plan.active ? { opacity: 0.65 } : undefined}
-                >
-                  <div className="wt-row">
-                    <div>
-                      <div className="wt-title" style={{ fontSize: 16 }}>
-                        {plan.name} · ₪{plan.price}
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                        <span className="wt-chip wt-chip--info" dir="ltr">
-                          {plan.upayProductCode || 'ללא קוד'}
-                        </span>
-                        <span className={`wt-chip ${plan.active ? 'wt-chip--ok' : 'wt-chip--warn'}`}>
-                          {plan.active ? 'מוצג למתאמנים' : 'מוסתר'}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="wt-btn wt-btn--outline wt-btn--sm"
-                      onClick={() => setEditingPlan(plan)}
-                    >
-                      עריכת מלל וקישור
-                    </button>
-                  </div>
-                  {plan.description ? (
-                    <div className="wt-meta" style={{ marginTop: 8 }}>
-                      {plan.description}
-                    </div>
-                  ) : null}
-                  <label className="wt-label" style={{ marginTop: 10 }}>
-                    קישור מהיר לדף התשלום ב-UPay
-                  </label>
-                  <input
-                    className="wt-input"
-                    dir="ltr"
-                    defaultValue={plan.upayPaymentUrl}
-                    placeholder="https://app.upay.co.il/..."
-                    onBlur={(e) => {
-                      if (e.target.value.trim() !== (plan.upayPaymentUrl || '').trim()) {
-                        updatePlanUpayMapping(plan.id, e.target.value.trim(), plan.upayProductCode);
-                      }
-                    }}
-                  />
-                </div>
-              ))}
+              <button
+                type="button"
+                className={paymentsSubTab === 'products' ? 'active' : ''}
+                onClick={() => setPaymentsSubTab('products')}
+              >
+                🏷️ מנויים ומוצרים ({state.plans.length})
+              </button>
             </div>
 
-            <div className="wt-sec">
-              <span>יומן אישורי תשלום מ-UPay ({state.payments.length})</span>
-              <button
-                type="button"
-                className="wt-btn wt-btn--outline wt-btn--sm"
-                onClick={() => window.location.reload()}
-              >
-                🔄 רענון תשלומים
-              </button>
-            </div>
-            {state.payments.length === 0 ? (
-              <div className="wt-card">
-                <div className="wt-meta" style={{ marginTop: 0 }}>
-                  עדיין לא נרשמו תשלומי UPay חדשים. ברגע שמתאמן משלים תשלום בקישור עם Webhook —
-                  העסקה תופיע כאן אוטומטית.
-                </div>
-              </div>
-            ) : (
-              state.payments.map((p) => {
-                const member = p.memberId ? state.members.find((m) => m.id === p.memberId) : undefined;
-                const displayPayer = member?.name || p.payerName || p.payerEmail || p.payerPhone || 'משלם';
+            {paymentsSubTab === 'log' ? (
+              (() => {
+                const chronologicalPayments = [...state.payments]
+                  .sort(
+                    (a, b) =>
+                      new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()
+                  )
+                  .filter((p) =>
+                    paymentStatusFilter === 'all' ? true : p.status === paymentStatusFilter
+                  )
+                  .filter((p) => {
+                    const q = paymentSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const member = p.memberId
+                      ? state.members.find((m) => m.id === p.memberId)
+                      : undefined;
+                    return [
+                      member?.name,
+                      p.payerName,
+                      p.payerEmail,
+                      p.payerPhone,
+                      p.productLabel,
+                      p.upayProductCode,
+                      p.upayTxId,
+                      p.last4,
+                    ]
+                      .filter(Boolean)
+                      .some((v) => String(v).toLowerCase().includes(q));
+                  });
+
+                const filteredTotal = chronologicalPayments.reduce(
+                  (sum, p) => sum + (p.status !== 'failed' ? Number(p.amount) || 0 : 0),
+                  0
+                );
+
                 return (
-                  <div key={p.id} className="wt-card">
-                    <div className="wt-row">
-                      <div>
-                        <div className="wt-title" style={{ fontSize: 16 }}>
-                          ₪{p.amount} · {p.productLabel}
-                        </div>
-                        <div className="wt-meta">
-                          <strong>{displayPayer}</strong>
-                          {p.payerPhone ? ` · ${p.payerPhone}` : ''}
-                          {p.payerEmail && p.payerEmail !== displayPayer ? ` · ${p.payerEmail}` : ''}
-                        </div>
-                        <div className="wt-meta">
-                          מזהה {p.upayTxId}
-                          {p.last4 ? ` · ****${p.last4}` : ''} ·{' '}
-                          {new Date(p.receivedAt).toLocaleString('he-IL')}
+                  <>
+                    <div className="wt-sec" style={{ marginTop: 4 }}>
+                      <span>
+                        יומן אישורי תשלום · סדר כרונולוגי (החדש למעלה) · ₪
+                        {filteredTotal.toLocaleString('he-IL')}
+                      </span>
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn--outline wt-btn--sm"
+                        onClick={() => window.location.reload()}
+                      >
+                        🔄 רענון תשלומים
+                      </button>
+                    </div>
+
+                    <div className="wt-pills" style={{ marginTop: 0, marginBottom: 10 }}>
+                      <button
+                        type="button"
+                        className={`wt-pill ${paymentStatusFilter === 'all' ? 'active' : ''}`}
+                        onClick={() => setPaymentStatusFilter('all')}
+                      >
+                        הכול ({state.payments.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`wt-pill ${paymentStatusFilter === 'auto_verified' ? 'active' : ''}`}
+                        onClick={() => setPaymentStatusFilter('auto_verified')}
+                      >
+                        אומת אוטומטית ✓
+                      </button>
+                      <button
+                        type="button"
+                        className={`wt-pill ${paymentStatusFilter === 'unmatched' ? 'active' : ''}`}
+                        onClick={() => setPaymentStatusFilter('unmatched')}
+                      >
+                        ממתין לשיוך
+                      </button>
+                      <button
+                        type="button"
+                        className={`wt-pill ${paymentStatusFilter === 'failed' ? 'active' : ''}`}
+                        onClick={() => setPaymentStatusFilter('failed')}
+                      >
+                        נכשל
+                      </button>
+                    </div>
+
+                    <input
+                      className="wt-input"
+                      style={{ marginBottom: 12 }}
+                      placeholder="חיפוש לפי שם משלם, טלפון, אימייל, מוצר או מזהה עסקה..."
+                      value={paymentSearch}
+                      onChange={(e) => setPaymentSearch(e.target.value)}
+                    />
+
+                    {chronologicalPayments.length === 0 ? (
+                      <div className="wt-card">
+                        <div className="wt-meta" style={{ marginTop: 0 }}>
+                          {state.payments.length === 0
+                            ? 'עדיין לא נרשמו תשלומי UPay חדשים. ברגע שמתאמן משלים תשלום בקישור עם Webhook — העסקה תופיע כאן אוטומטית.'
+                            : 'לא נמצאו תשלומים התואמים לסינון או לחיפוש.'}
                         </div>
                       </div>
-                      <span
-                        className={`wt-chip ${
-                          p.status === 'auto_verified'
-                            ? 'wt-chip--ok'
-                            : p.status === 'failed'
-                              ? 'wt-chip--danger'
-                              : 'wt-chip--warn'
-                        }`}
-                      >
-                        {p.status === 'auto_verified'
-                          ? 'אומת אוטומטית ✓'
-                          : p.status === 'failed'
-                            ? 'חיוב נכשל'
-                            : 'ממתין לשיוך'}
-                      </span>
-                    </div>
-                  </div>
+                    ) : (
+                      chronologicalPayments.map((p) => {
+                        const member = p.memberId
+                          ? state.members.find((m) => m.id === p.memberId)
+                          : undefined;
+                        const displayPayer =
+                          member?.name || p.payerName || p.payerEmail || p.payerPhone || 'משלם';
+                        return (
+                          <div key={p.id} className="wt-card">
+                            <div className="wt-row">
+                              <div>
+                                <div className="wt-title" style={{ fontSize: 16 }}>
+                                  ₪{p.amount} · {p.productLabel}
+                                </div>
+                                <div className="wt-meta">
+                                  <strong>{displayPayer}</strong>
+                                  {p.payerPhone ? ` · ${p.payerPhone}` : ''}
+                                  {p.payerEmail && p.payerEmail !== displayPayer
+                                    ? ` · ${p.payerEmail}`
+                                    : ''}
+                                </div>
+                                <div className="wt-meta">
+                                  {new Date(p.receivedAt).toLocaleString('he-IL')} · מזהה{' '}
+                                  {p.upayTxId}
+                                  {p.last4 ? ` · ****${p.last4}` : ''}
+                                </div>
+                              </div>
+                              <span
+                                className={`wt-chip ${
+                                  p.status === 'auto_verified'
+                                    ? 'wt-chip--ok'
+                                    : p.status === 'failed'
+                                      ? 'wt-chip--danger'
+                                      : 'wt-chip--warn'
+                                }`}
+                              >
+                                {p.status === 'auto_verified'
+                                  ? 'אומת אוטומטית ✓'
+                                  : p.status === 'failed'
+                                    ? 'חיוב נכשל'
+                                    : 'ממתין לשיוך'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </>
                 );
-              })
+              })()
+            ) : (
+              <>
+                <div className="wt-sec" style={{ marginTop: 4 }}>
+                  <span>ניהול סוגי מנויים, כרטיסיות ומוצרים (UPay)</span>
+                  <button
+                    type="button"
+                    className="wt-btn wt-btn--sm"
+                    onClick={() => setEditingPlan(null)}
+                  >
+                    <Plus size={15} /> מנוי / מוצר חדש
+                  </button>
+                </div>
+                <div className="wt-admin-cols">
+                  {state.plans.map((plan) => (
+                    <div
+                      key={plan.id}
+                      className="wt-card"
+                      style={!plan.active ? { opacity: 0.65 } : undefined}
+                    >
+                      <div className="wt-row">
+                        <div>
+                          <div className="wt-title" style={{ fontSize: 16 }}>
+                            {plan.name} · ₪{plan.price}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                            <span className="wt-chip wt-chip--info" dir="ltr">
+                              {plan.upayProductCode || 'ללא קוד'}
+                            </span>
+                            <span
+                              className={`wt-chip ${plan.active ? 'wt-chip--ok' : 'wt-chip--warn'}`}
+                            >
+                              {plan.active ? 'מוצג למתאמנים' : 'מוסתר'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="wt-btn wt-btn--outline wt-btn--sm"
+                          onClick={() => setEditingPlan(plan)}
+                        >
+                          עריכת מלל וקישור
+                        </button>
+                      </div>
+                      {plan.description ? (
+                        <div className="wt-meta" style={{ marginTop: 8 }}>
+                          {plan.description}
+                        </div>
+                      ) : null}
+                      <label className="wt-label" style={{ marginTop: 10 }}>
+                        קישור מהיר לדף התשלום ב-UPay
+                      </label>
+                      <input
+                        className="wt-input"
+                        dir="ltr"
+                        defaultValue={plan.upayPaymentUrl}
+                        placeholder="https://app.upay.co.il/..."
+                        onBlur={(e) => {
+                          if (e.target.value.trim() !== (plan.upayPaymentUrl || '').trim()) {
+                            updatePlanUpayMapping(
+                              plan.id,
+                              e.target.value.trim(),
+                              plan.upayProductCode
+                            );
+                          }
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </>
         ) : null}

@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
+  Download,
+  ExternalLink,
   HeartPulse,
+  MapPin,
   MessageCircle,
+  Navigation,
+  Pencil,
   PhoneCall,
   ShieldAlert,
   UserPlus,
@@ -15,8 +22,15 @@ import {
 } from 'lucide-react';
 import { useWeTrail } from '../../context/WeTrailContext';
 import { getAttendeesForViewer, isHealthDeclarationValid } from '../../services/wetrailEngine';
-import { formatDateFull, formatTime, getClassKindLabel } from '../../utils/formatters';
-import type { ClassSession, EntryType } from '../../types/wetrail';
+import {
+  buildWazeNavigationUrl,
+  downloadGpxFile,
+  formatDateFull,
+  formatTime,
+  getClassKindLabel,
+  normalizeExternalUrl,
+} from '../../utils/formatters';
+import { DEFAULT_EVENT_TYPES, type ClassSession, type EntryType } from '../../types/wetrail';
 
 const HEBREW_WEEKDAYS = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", "ש'"];
 const HEBREW_MONTHS = [
@@ -49,9 +63,10 @@ function parseLocalDateKey(key: string): Date {
 
 interface AttendanceTabProps {
   initialClassId?: string;
+  onEditClass?: (cls: ClassSession) => void;
 }
 
-export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId }) => {
+export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId, onEditClass }) => {
   const { state, currentUser, toggleAttendance, addWalkInAttendee, showToast } = useWeTrail();
 
   const availableClasses = useMemo(() => {
@@ -96,6 +111,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId }) 
     return { year: base.getFullYear(), month: base.getMonth() };
   });
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [showClassDetails, setShowClassDetails] = useState(true);
   const [selectedClassId, setSelectedClassId] = useState<string>(() => {
     if (initialClassObj) return initialClassObj.id;
     return classesByDate[todayKey]?.[0]?.id ?? '';
@@ -153,6 +169,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId }) 
     setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
     const dayClasses = classesByDate[dateKey] ?? [];
     setSelectedClassId(dayClasses[0]?.id ?? '');
+    setShowClassDetails(true);
     if (closeCalendar) setIsCalendarOpen(false);
   };
 
@@ -485,11 +502,31 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId }) 
                 const isPicked = activeClass?.id === c.id;
                 const cAttendees = getAttendeesForViewer(state, currentUser.role, c.id);
                 const cAttended = cAttendees.filter((a) => a.status === 'attended').length;
+                const allTypes = [
+                  ...DEFAULT_EVENT_TYPES,
+                  ...(state.settings.texts?.customEventTypes || []).filter(
+                    (ct) => !DEFAULT_EVENT_TYPES.some((d) => d.slug === ct.slug)
+                  ),
+                ];
+                const typeLabel =
+                  allTypes.find(
+                    (t) =>
+                      t.slug ===
+                      (c.eventTypeSlug || (c.kind === 'premium_event' ? 'other_events' : c.kind))
+                  )?.label || getClassKindLabel(c.kind);
+
                 return (
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setSelectedClassId(c.id)}
+                    onClick={() => {
+                      if (isPicked) {
+                        setShowClassDetails((prev) => !prev);
+                      } else {
+                        setSelectedClassId(c.id);
+                        setShowClassDetails(true);
+                      }
+                    }}
                     style={{
                       textAlign: 'right',
                       padding: '10px 12px',
@@ -517,24 +554,233 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({ initialClassId }) 
                           gap: 6,
                         }}
                       >
-                        <Clock size={12} /> {formatTime(c.startsAt)} · {getClassKindLabel(c.kind)}
+                        <Clock size={12} /> {formatTime(c.startsAt)}–{formatTime(c.endsAt)} ·{' '}
+                        {typeLabel}
                       </div>
                     </div>
-                    <span
-                      className="wt-chip"
-                      style={{
-                        background: isPicked ? '#E4705A' : 'var(--wt-card-bg, #ffffff)',
-                        color: isPicked ? '#ffffff' : 'var(--wt-text)',
-                      }}
-                    >
-                      נוכחים {cAttended}/{cAttendees.length}
-                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span
+                        className="wt-chip"
+                        style={{
+                          background: isPicked ? '#E4705A' : 'var(--wt-card-bg, #ffffff)',
+                          color: isPicked ? '#ffffff' : 'var(--wt-text)',
+                        }}
+                      >
+                        נוכחים {cAttended}/{cAttendees.length}
+                      </span>
+                      {isPicked ? (
+                        showClassDetails ? (
+                          <ChevronUp size={16} />
+                        ) : (
+                          <ChevronDown size={16} />
+                        )
+                      ) : null}
+                    </div>
                   </button>
                 );
               })}
             </div>
           </div>
         )}
+
+        {/* Full Event Info Card for the Selected Training */}
+        {activeClass && showClassDetails ? (() => {
+          const wazeLink = buildWazeNavigationUrl(activeClass.wazeUrl, activeClass.meetingPoint);
+          const routeGroups = activeClass.routeGroups ?? [];
+          const hasRouteGroupGpx = routeGroups.some((rg) => rg.gpxContent || rg.gpxUrl);
+          return (
+            <div
+              style={{
+                marginTop: 12,
+                padding: 13,
+                borderRadius: 12,
+                background: 'var(--wt-surface-subtle)',
+                border: '1px solid var(--wt-border)',
+              }}
+            >
+              <div
+                className="wt-row"
+                style={{ alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}
+              >
+                <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--wt-text)' }}>
+                  פרטי האירוע
+                </span>
+                {onEditClass ? (
+                  <button
+                    type="button"
+                    className="wt-pill"
+                    style={{ fontSize: 12, padding: '3px 10px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    onClick={() => onEditClass(activeClass)}
+                  >
+                    <Pencil size={12} /> עריכת אירוע
+                  </button>
+                ) : null}
+              </div>
+
+              {activeClass.coverImageUrl ? (
+                <img
+                  src={activeClass.coverImageUrl}
+                  alt={activeClass.title}
+                  className="wt-cover"
+                  style={{ height: 130, marginBottom: 10, borderRadius: 10 }}
+                />
+              ) : null}
+
+              <div className="wt-meta" style={{ marginTop: 0 }}>
+                <strong>תאריך ושעה:</strong> {formatDateFull(activeClass.startsAt)} ·{' '}
+                {formatTime(activeClass.startsAt)}–{formatTime(activeClass.endsAt)}
+              </div>
+              <div className="wt-meta" style={{ marginTop: 4 }}>
+                <strong>מאמנים:</strong> {activeClass.trainerName || 'מאמן WeTrail'} ·{' '}
+                <strong>קיבולת:</strong> {attendees.length}/{activeClass.capacity}
+              </div>
+
+              {activeClass.description ? (
+                <div
+                  style={{
+                    marginTop: 8,
+                    fontSize: 13.5,
+                    lineHeight: 1.55,
+                    whiteSpace: 'pre-line',
+                    color: 'var(--wt-text)',
+                  }}
+                >
+                  {activeClass.description}
+                </div>
+              ) : null}
+
+              {(activeClass.meetingPoint || wazeLink) ? (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--wt-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontSize: 13.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <MapPin size={14} color="#E4705A" />
+                    {activeClass.meetingPoint || 'נקודת מפגש'}
+                  </div>
+                  {wazeLink ? (
+                    <a
+                      href={wazeLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="wt-btn wt-btn--outline wt-btn--sm"
+                    >
+                      <Navigation size={13} /> ניווט ב-Waze
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {routeGroups.length > 0 ? (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--wt-border)',
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--wt-text-muted)' }}>
+                    מסלולים ({routeGroups.length})
+                  </div>
+                  {routeGroups.map((rg) => {
+                    const allTrailsLink = normalizeExternalUrl(rg.allTrailsUrl);
+                    const gpxExternalLink = normalizeExternalUrl(rg.gpxUrl);
+                    return (
+                      <div
+                        key={rg.id}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'var(--wt-card-bg, #ffffff)',
+                          border: '1px solid var(--wt-border)',
+                        }}
+                      >
+                        <div className="wt-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 13.5 }}>{rg.label}</strong>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {rg.distanceKm ? (
+                              <span className="wt-chip wt-chip--coral">{rg.distanceKm} ק״מ</span>
+                            ) : null}
+                            {rg.elevationGainM ? (
+                              <span className="wt-chip wt-chip--info">↗ {rg.elevationGainM} מ׳</span>
+                            ) : null}
+                          </div>
+                        </div>
+                        {(allTrailsLink || rg.gpxContent || gpxExternalLink) ? (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                            {allTrailsLink ? (
+                              <a
+                                href={allTrailsLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="wt-btn wt-btn--outline wt-btn--sm"
+                              >
+                                <ExternalLink size={12} /> AllTrails
+                              </a>
+                            ) : null}
+                            {rg.gpxContent ? (
+                              <button
+                                type="button"
+                                className="wt-btn wt-btn--outline wt-btn--sm"
+                                onClick={() => {
+                                  downloadGpxFile({
+                                    id: rg.id,
+                                    name: rg.gpxFileName || `${rg.label}.gpx`,
+                                    content: rg.gpxContent!,
+                                  });
+                                  showToast(`ירד קובץ ${rg.gpxFileName || rg.label}`);
+                                }}
+                              >
+                                <Download size={12} /> הורדת GPX
+                              </button>
+                            ) : gpxExternalLink ? (
+                              <a
+                                href={gpxExternalLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="wt-btn wt-btn--outline wt-btn--sm"
+                              >
+                                <Download size={12} /> קישור GPX
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {!hasRouteGroupGpx && activeClass.gpxFiles.length > 0 ? (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  {activeClass.gpxFiles.map((gpx) => (
+                    <button
+                      key={gpx.id}
+                      type="button"
+                      className="wt-btn wt-btn--outline wt-btn--sm"
+                      onClick={() => {
+                        downloadGpxFile(gpx);
+                        showToast(`ירד קובץ ${gpx.name}`);
+                      }}
+                    >
+                      <Download size={13} /> {gpx.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })() : null}
 
         {activeClass ? (
           <div
